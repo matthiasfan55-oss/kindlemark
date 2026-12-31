@@ -6319,6 +6319,7 @@ var init_sim = __esm({
       }
       canPlace(type, x, y, rot = 0, ignore = 0) {
         const def = BUILDINGS3[type], [w, h] = this.size(def, rot);
+        if (!Number.isInteger(x) || !Number.isInteger(y)) return "Choose a spot first.";
         if (def.unique && !ignore && this.buildings.some((b) => b.type === type)) return "You can only have one.";
         for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
           const X = x + i, Y = y + j;
@@ -6568,7 +6569,7 @@ var init_sim = __esm({
       // slide a group by whole tiles. Nothing moves unless everything fits
       moveGroup(ids, roads, dx, dy, test) {
         const l = ids.map((id) => this.byId.get(id)).filter(Boolean), was = l.map((b) => [b.id, b.x, b.y, b.rot]), rl = roads.map((k) => [k, this.road[k]]);
-        if (!dx && !dy) return "same";
+        if (!Number.isInteger(dx) || !Number.isInteger(dy) || !dx && !dy) return "same";
         for (const b of l) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) this.occ[(b.y + j) * N4 + b.x + i] = 0;
         let err = null;
         for (const b of l) if (err = this.canPlace(b.type, b.x + dx, b.y + dy, b.rot, b.id)) break;
@@ -8057,7 +8058,7 @@ var init_sim = __esm({
         g2.computeMods();
         for (let i = 0; i < o.roads.length; i += 2) g2.road[o.roads[i]] = o.roads[i + 1];
         for (const c of o.b) {
-          if (!BUILDINGS3[c.type]) continue;
+          if (!BUILDINGS3[c.type] || !Number.isInteger(c.x) || !Number.isInteger(c.y)) continue;
           const b = { staff: 0, st: "new", agents: [], ...c };
           g2.buildings.push(b);
           g2.byId.set(b.id, b);
