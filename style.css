@@ -175,3 +175,5 @@ body.busy:not(.touch) #hand{bottom:168px}
 .pots{gap:7px}.pot{width:52px;height:52px;padding:0;display:grid;place-items:center;border-radius:9px;background:var(--ink);border:2px dashed var(--line);flex:none}button.pot{border-style:solid;background:var(--lake)}.pot img.i{width:32px;height:32px}.allow.big button{display:grid;justify-items:center;gap:1px;min-width:62px;padding:5px}.allow.big img.i{width:30px;height:30px}.allow.big small{font-size:11px;color:var(--mute)}
 
 @media(max-height:860px){.touch:not(.phone) #nav button{min-height:33px;padding:2px 13px}}
+
+.toast[data-a]{pointer-events:auto;cursor:pointer}.toast[data-a]:after{content:" ›";color:var(--ember);font-weight:600}

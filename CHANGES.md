@@ -72,3 +72,13 @@ New files: `src/ext/cook.js`, `src/ext/cook.view.js` (cookhouse, twenty recipes 
 - `src/audio.js`: `ambience()` (rain, wind, fire, birds, crickets) with its own volume
 - `src/main.js`: `keepOld()`, `olds()`: three earlier copies of each slot
 - `src/sim.js`: nothing can be placed without a position; saves the old version wrote that way are repaired on load. In the old version, tapping "Place here" before dragging saved the hearth with no position.
+
+## 12. The first hour
+
+- `src/main.js` `offer()`: the hearth is offered on open ground with water, trees and soil close by, and the camera goes there. Later buildings are offered near the hearth while it is on screen
+- `src/sim.js`, `src/ui.js`: one expansion goal at a time in the first age, and Wild, Works and Trials stay out of the side menu until the second
+- Notices about a building can be tapped to go to it
+
+## 13. Blueprints
+
+`src/main.js` `prints()`, `savePrint()`, `fits()`, `stamp()`; `src/ui.js` `m_prints()`; `src/view.js` draws the ghost block. Saved with the Area tool, kept in `localStorage` under `km-prints`.
