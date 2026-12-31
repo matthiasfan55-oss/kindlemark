@@ -57,3 +57,8 @@ New files: `src/critters.js` (cats, butterflies, birds), `src/events.js` (twelve
 ## 8. Area tool
 
 `src/sim.js` `moveGroup()`; `src/main.js` `boxed()`, `areaDrag()`, `areaDo()`; `src/touch.js` the card for it (also used with a mouse); `src/view.js` draws the box.
+
+## 9. Speed, guide, what is new
+
+- `src/sim.js`: `seek()` and `stock()` skip empty stores first (same results, less work); catching up after a long absence takes well under half the time
+- `src/ui.js`: `m_news` (once, for cities that were here before) and `m_guide`

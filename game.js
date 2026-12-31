@@ -6146,7 +6146,7 @@ var init_sim = __esm({
       // total amount of a good the city can spend
       stock(good) {
         let s2 = 0;
-        for (const b of this.buildings) if (this.gives(b, good)) s2 += b.s[good] || 0;
+        for (const b of this.buildings) if (b.s[good] && this.gives(b, good)) s2 += b.s[good];
         return Math.floor(s2 + 1e-6);
       }
       gives(b, good) {
@@ -6719,8 +6719,9 @@ var init_sim = __esm({
           for (const [o2, ds] of src) {
             const od = BUILDINGS3[o2.type];
             if (od.store && od.fly !== d.fly && d.type === "hearth") continue;
+            if (o2.build > 0) continue;
             for (const k in od.store ? o2.s : od.out) {
-              if (!this.accepts(b, k)) continue;
+              if (!(o2.s[k] >= 1) || !this.accepts(b, k)) continue;
               const c2 = this.cap(b, k), have2 = (b.s[k] || 0) + this.incoming(b, k);
               if (have2 >= c2 - 1) continue;
               consider(o2, ds, k, c2 - have2, (0.3 + 0.7 * (1 - have2 / c2)) * (GOODS4[k].cat === "food" && have2 < c2 * 0.25 ? 1.8 : 1), true);
@@ -6728,7 +6729,7 @@ var init_sim = __esm({
           }
         } else {
           const ws = this.wants(b);
-          for (const [k, r, u] of ws) for (const [o2, ds] of src) consider(o2, ds, k, Math.max(1, r), u, false);
+          for (const [k, r, u] of ws) for (const [o2, ds] of src) if (o2.s[k] >= 1) consider(o2, ds, k, Math.max(1, r), u, false);
           if (best2 && TOOL_IDS.includes(best2[1])) best2[2] = 1;
         }
         if (!best2) return null;
@@ -7185,6 +7186,7 @@ var init_sim = __esm({
           for (const s2 of ["made", "used"]) {
             for (const k of GOOD_IDS2) {
               const v = (this.flow[s2][k] || 0) * 6, o = this.rates[s2][k] || 0;
+              if (!v && !o) continue;
               this.rates[s2][k] = o + (v - o) * 0.18;
               if (this.rates[s2][k] < 5e-3) this.rates[s2][k] = 0;
             }
@@ -16393,6 +16395,14 @@ var UI = class {
     const n = deeds.count(), cur = this.app.opts.flame || 0;
     return this.book("Deeds", `<p class="mute">Kept for every city on this device. They unlock colours for the hearth fire.</p><div class="row" style="flex-wrap:wrap;margin:10px 0 16px">${FLAMES.map(([l, r, need], i) => `<button data-a="flame" data-v="${i}" class="${cur === i ? "on" : ""}" ${n < need ? "disabled" : ""}><i class="swatch" style="background:${css((r ? C[r] : C.fire)[3])}"></i>${n < need ? `${need} deeds` : l}</button>`).join("")}</div><div class="cards">${DEEDS.map(([id, name, what]) => `<div class="card" ${deeds.done[id] ? "" : 'style="opacity:.6"'}><b>${deeds.done[id] ? '<span class="warn">★</span> ' : ""}${esc(name)}</b><span class="mute">${esc(what)}</span></div>`).join("")}</div>`, { side: `<span class="mute">${n} of ${DEEDS.length}</span>` });
   }
+  m_news() {
+    const t2 = this.app.touch, it = (pic, h, p) => `<div class="slot">${pic}<div class="grow"><b>${h}</b><br><span class="mute">${p}</span></div></div>`, pb = (k) => this.bi(k).replace('alt=""', 'alt="" class="ti big"');
+    return this.book("What is new", `<div class="menu">${it(pb("fk_common"), "Townsfolk", "Families with wishes and stories. Look for speech bubbles over homes.")}${it(pb("sk_vane"), "Skies", "Storms to get ready for, fires to put out, stars to catch.")}${it(pb("dg_museum"), "Old Ground", "Dig up 24 old things and put them in a museum.")}${it(pb("st_fountain"), "Street life", "Twelve decorations, in their own Decor tab.")}${it(pb("storehouse"), "Plans", `Place something you cannot afford yet, and it starts when the materials are in.`)}${it(pb("tent"), "Easier to run", `${t2 ? "Tap" : "Click"} a goal to be shown where to start. Use Area to move or upgrade a whole block. ${t2 ? "Tap" : "Click"} any row in Goods to see what makes it.`)}</div><p class="mute" style="margin-top:10px">Your city is as you left it. New things to study are in Research.</p><p style="margin-top:12px">${btn("close-book", "", "Back to the city", "go")}</p>`, { sm: 1 });
+  }
+  m_guide() {
+    const t2 = this.app.touch, tap = t2 ? "Tap" : "Click", sec = (h, l) => `<div class="card"><h3>${h}</h3>${l.map((x) => `<span>${x}</span>`).join("")}</div>`;
+    return this.book("How to play", `<div class="cards">${sec("The idea", ["Homes bring people. People work. Work makes goods, and goods make better homes.", "Nothing is ever lost for good: moving is free, and removing refunds everything."])}${sec("Getting started", ["Put a water carrier by a shore, a forager on open grass and a woodcutter among trees.", "The percentage while placing says how good the spot is. Aim for 80% or more.", "Add tents when every bed is taken."])}${sec("Carrying", ["Goods move on foot. Each workplace fetches what it needs from places within reach.", "Far apart? Put a storehouse in between, and lay paths: carriers go twice as fast on them.", "A path over water is a bridge."])}${sec("When something stops", [`${tap} it. The first line always says why.`, "Goods, Workplaces lists every kind of workplace with the slowest first."])}${sec("Happiness", ["Water, food, more than one kind of food, warmth in winter, and what each kind of home asks for.", "Keep noisy workshops five tiles away. Gardens, baths, markets and decorations help."])}${sec("Winter", ["Farms stop and homes burn wood. Fill the stores in autumn.", "Fish, water and mines do not mind the cold."])}${sec("Growing up", ["Knowledge comes from story circles, then schools and libraries.", "Research has a button that queues everything for the next age.", "Upgrades cost coins. At level 3 a building can take a specialty."])}${sec("While you are away", ["The city keeps working for up to 8 hours. Weather, wishes and visitors wait for you."])}</div>`);
+  }
   m_plans() {
     const g2 = this.g;
     return this.book("Plans", g2.plans.length ? `<p class="mute" style="margin-bottom:10px">Each starts by itself as soon as the city can pay for it.</p><div class="menu">${g2.plans.map((q, i) => {
@@ -16477,6 +16487,8 @@ var UI = class {
       return;
     }
     this.sheet = null;
+    const x = EXTS.find((q) => q.id === name);
+    if (x ? !x.book : !this[`m_${name}`]) return;
     this.modal = { name, arg, live: ["plans", "good", "research", "goods", "trade", "council", "charts", "keepers", "legacy"].includes(name) || EXTS.some((e) => e.id === name) };
     $("#modal").hidden = false;
     this.html.delete($("#modal"));
@@ -16490,6 +16502,12 @@ var UI = class {
   }
   close() {
     if (this.modal?.lock) return;
+    if (this.modal?.name === "news") localStorage.setItem("km-news", "1");
+    if (this.app.newsDue && this.modal?.name === "away") {
+      this.app.newsDue = 0;
+      this.modal = null;
+      return this.open("news");
+    }
     this.modal = null;
     $("#modal").hidden = true;
     this.html.delete($("#modal"));
@@ -16587,7 +16605,7 @@ var UI = class {
   }
   m_menu() {
     const o = this.app.opts, tg = (k, l) => `<label for="o-${k}">${l}</label><input type="checkbox" id="o-${k}" data-c="opt" data-v="${k}" ${o[k] ? "checked" : ""}>`;
-    return this.book("Menu", `<div class="two"><div class="menu"><h3>Cities</h3>${window.desk ? "" : `<p class="mute">${store.state || window.kmOffline || "Saved on this device only"}</p>`}${this.app.slots.map((s2) => `<div class="slot"><div class="grow"><b>${s2.meta ? esc(s2.meta.name) : "Empty"}</b><br><span class="mute">${s2.meta ? `${ERAS[s2.meta.era].name}, ${s2.meta.pop} people` : ""}</span></div>${s2.id === this.app.slot ? '<span class="good">playing</span>' : btn("slot", s2.id, s2.meta ? "Play" : "Start here")}</div>`).join("")}<div class="row" style="flex-wrap:wrap">${btn("open", "new", "New city in this slot")}${btn("export", "", "Export save")}${btn("import", "", "Import save")}${window.desk ? btn("saves", "", "Open saves folder") : ""}</div>${btn("open", "cityidle", "Bring in a City Idle save")}${btn("open", "deeds", `Deeds and hearth colours (${deeds.count()} of ${DEEDS.length})`)}${window.kmUpdate ? btn("reload", "", "New version ready: reload now", "go") : ""}${this.app.spare() ? btn("unspare", "", `Bring back ${esc(this.app.spare().name)}, replaced earlier`) : ""}</div>
+    return this.book("Menu", `<div class="two"><div class="menu"><h3>Cities</h3>${window.desk ? "" : `<p class="mute">${store.state || window.kmOffline || "Saved on this device only"}</p>`}${this.app.slots.map((s2) => `<div class="slot"><div class="grow"><b>${s2.meta ? esc(s2.meta.name) : "Empty"}</b><br><span class="mute">${s2.meta ? `${ERAS[s2.meta.era].name}, ${s2.meta.pop} people` : ""}</span></div>${s2.id === this.app.slot ? '<span class="good">playing</span>' : btn("slot", s2.id, s2.meta ? "Play" : "Start here")}</div>`).join("")}<div class="row" style="flex-wrap:wrap">${btn("open", "new", "New city in this slot")}${btn("export", "", "Export save")}${btn("import", "", "Import save")}${window.desk ? btn("saves", "", "Open saves folder") : ""}</div>${btn("open", "cityidle", "Bring in a City Idle save")}${btn("open", "guide", "How to play") + btn("open", "deeds", `Deeds and hearth colours (${deeds.count()} of ${DEEDS.length})`)}${window.kmUpdate ? btn("reload", "", "New version ready: reload now", "go") : ""}${this.app.spare() ? btn("unspare", "", `Bring back ${esc(this.app.spare().name)}, replaced earlier`) : ""}</div>
 <div><h3>Settings</h3><div class="set" style="margin:8px 0 14px"><label for="v1">Music</label><input type="range" id="v1" min="0" max="1" step=".05" value="${o.music}" data-c="vol" data-v="music"><label for="v2">Effects</label><input type="range" id="v2" min="0" max="1" step=".05" value="${o.sfx}" data-c="vol" data-v="sfx">${tg("cycle", "Day and night")}${tg("weather", "Rain and snow")}${tg("events", "Visitors and events")}${tg("autoResearch", "Pick the next study when the queue is empty")}${tg("shadows", "Shadows")}${tg("life", "Cats, birds and butterflies")}</div>
 ${this.app.touch ? `<h3>Controls</h3><div class="fx mute" style="margin-top:6px"><span>Move the map</span><span>one finger</span><span>Zoom</span><span>pinch</span><span>Place a building</span><span>drag anywhere, then Place</span><span>Draw paths</span><span>one finger draws, two move</span><span>What a number means</span><span>tap it</span></div>` : `<h3>Keys</h3><div class="fx mute" style="margin-top:6px"><span>Move the camera</span><span>WASD or drag</span><span>Pause, speeds</span><span>Space, 1 to 4</span><span>Copy, move, remove</span><span>Z, M, X</span><span>Upgrade the selected building</span><span>U</span><span>Place several</span><span>hold Shift, or drag</span><span>Undo</span><span>Ctrl+Z</span><span>Turn a building while placing</span><span>F</span><span>Full screen</span><span>F11</span></div>`}</div></div>`);
   }
@@ -17429,7 +17447,10 @@ var App = class {
       const gone = (Date.now() - (JSON.parse(t2).savedAt || Date.now())) / 1e3;
       this.start();
       if (gone > 60 && this.g.buildings.length) this.away(gone);
+      if (localStorage.getItem("km-news") !== "1" && !this.ui.modal && this.g.buildings.length) this.ui.open("news");
+      else if (localStorage.getItem("km-news") !== "1") this.newsDue = 1;
     } else {
+      localStorage.setItem("km-news", "1");
       this.adopt(new Game({}), true);
       this.start();
       this.ui.open("new");
@@ -17536,7 +17557,7 @@ var App = class {
     if (!this.busy) this.sim(dt, 14);
     this.camera(dt);
     this.owed = (this.owed || 0) + dt;
-    if (document.hasFocus() || this.owed > 0.05) {
+    if (this.busy ? this.owed > 1.5 : document.hasFocus() || this.owed > 0.05) {
       this.view.frame(Math.min(0.1, this.owed), this.acc / TICK5);
       this.owed = 0;
     }
@@ -17586,7 +17607,7 @@ var App = class {
     const m = { done: false, p: 0 };
     this.ui.open("away", m);
     const go = () => {
-      m.p = g2.runAway(30);
+      m.p = g2.runAway(110);
       if (m.p >= 1 || this.stopAway) {
         this.stopAway = false;
         m.r = g2.endAway();
