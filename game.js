@@ -8057,9 +8057,31 @@ var init_sim = __esm({
         g2.unlockCache = null;
         g2.computeMods();
         for (let i = 0; i < o.roads.length; i += 2) g2.road[o.roads[i]] = o.roads[i + 1];
+        // an older version could save a building without a position: find it a place again, the hearth first
+        const lost = [];
         for (const c of o.b) {
-          if (!BUILDINGS3[c.type] || !Number.isInteger(c.x) || !Number.isInteger(c.y)) continue;
+          if (!BUILDINGS3[c.type]) continue;
+          if (!Number.isInteger(c.x) || !Number.isInteger(c.y)) {
+            lost.push(c);
+            continue;
+          }
           const b = { staff: 0, st: "new", agents: [], ...c };
+          g2.buildings.push(b);
+          g2.byId.set(b.id, b);
+          for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) g2.occ[(b.y + j) * N4 + b.x + i] = b.id;
+        }
+        for (const c of lost.sort((a, b) => (b.type === "hearth") - (a.type === "hearth"))) {
+          const h = g2.buildings.find((b) => b.type === "hearth"), [cx, cy] = h ? [h.x, h.y] : [N4 / 2 - 1, N4 / 2 - 1], d = BUILDINGS3[c.type];
+          let best2 = null, bs = 1e9;
+          for (let y = 1; y < N4 - 1; y++) for (let x = 1; x < N4 - 1; x++) {
+            const ds = Math.hypot(x - cx, y - cy);
+            if (ds < bs && !g2.canPlace(c.type, x, y, 0)) {
+              bs = ds;
+              best2 = [x, y];
+            }
+          }
+          if (!best2) continue;
+          const b = { staff: 0, st: "new", agents: [], ...c, x: best2[0], y: best2[1], w: d.w, h: d.h, rot: 0 };
           g2.buildings.push(b);
           g2.byId.set(b.id, b);
           for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) g2.occ[(b.y + j) * N4 + b.x + i] = b.id;
