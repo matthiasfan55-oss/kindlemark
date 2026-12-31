@@ -185,3 +185,9 @@ body.busy:not(.touch) #hand{bottom:168px}
 .touch{-webkit-touch-callout:none}
 
 .about{display:grid;gap:4px}.about p{margin:0}.nw{white-space:nowrap}#tip .about{margin-top:5px}#hand .about{font-size:13.5px}
+
+.slate.jobs{cursor:pointer;display:grid;gap:4px;padding-top:9px;padding-bottom:9px}.slate.jobs:hover{background:var(--lake2)}.jb{display:grid;grid-template-columns:50px 1fr auto;gap:8px;align-items:center;line-height:1.2}.jb b{min-width:26px;text-align:right}.jbar{height:8px;border-radius:5px;background:var(--ink);overflow:hidden}.jbar i{display:block;height:100%;border-radius:5px}.jrow{flex-wrap:wrap}.jrow .grow{min-width:120px}
+
+.jrow .seg button{min-width:58px;padding-left:6px;padding-right:6px;overflow:visible}
+.touch:not(.phone) #nav.many button{padding-top:4px;padding-bottom:4px;min-height:0}
+@media(max-height:860px){.touch:not(.phone) #nav.many{gap:1px}.touch:not(.phone) #nav.many button{padding-top:3px;padding-bottom:3px}}

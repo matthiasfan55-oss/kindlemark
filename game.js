@@ -106,6 +106,7 @@ var init_data = __esm({
       ["make", "Workshops"],
       ["move", "Storage"],
       ["town", "Town"],
+      ["guard", "Defence"],
       ["decor", "Decor"]
     ];
     forest = { [T.FOREST]: 1 };
@@ -4152,7 +4153,7 @@ var init_trials = __esm({
     ({ MAP: N3, T: T4, BUILDINGS: B2, TECHS: TECHS2, FOODS: FOODS2 } = data_exports);
     EMBERS = [0, 1, 1, 2];
     MEDAL = ["No medal", "Bronze", "Silver", "Gold"];
-    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street", "skies", "digs", "cook", "quarters"];
+    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street", "skies", "digs", "cook", "quarters", "watch"];
     GATHER = ["forager", "fishery", "farm", "woodcutter", "forester", "quarry", "claypit", "coppermine", "tinmine", "ironmine", "coalmine"];
     TWISTS = {
       winters: { say: "Three winters a year: spring, then winter, winter, winter." },
@@ -6257,6 +6258,707 @@ var init_quarters = __esm({
   }
 });
 
+// ../kindlemark-site-full/src/ext/watch.js
+var WT_KIND, WT_FOE, WT_GUN, WT_HON, WT_LV, WT_FAC, WT_WALLS, watch_default;
+var wtDone = (g2, k) => g2.buildings.filter((b) => b.type === k && b.build <= 0);
+var wtHon = (st, k) => st.hon[k] || 0;
+var wtRoom = (g2) => Math.min(30, wtDone(g2, "wt_yard").length * 6);
+var wtHp = (st, k) => Math.round(WT_KIND[k].hp * (1 + 0.15 * wtHon(st, "shield")));
+var wtFit = (st) => st.u.filter((u) => !u.rest);
+var wtPower = (g2, st) => Math.round(wtFit(st).reduce((a, u) => a + WT_KIND[u.k].hp / 12 + WT_KIND[u.k].dmg, 0) * (1 + 0.12 * wtHon(st, "point")) + g2.buildings.filter((b) => WT_GUN[b.type] && b.build <= 0).reduce((a, b) => a + WT_GUN[b.type].dmg * 1.4, 0));
+var wtThreat = (g2, st) => {
+  const n = wtSize(g2, st), F2 = WT_FAC[st.who || wtWho(g2, st)] || { hp: 1, dmg: 1 };
+  return Math.round(n * (7 + 1.1 * st.wave + 2.4 * g2.era) * (F2.hp + F2.dmg) / 2);
+};
+var wtSize = (g2, st) => Math.max(2, Math.min(26, Math.round((3 + st.wave * 0.8 + g2.era) * WT_LV[st.level].n * (st.next && st.who ? WT_FAC[st.who].num : 1))));
+function wtHome(g2) {
+  const h = g2.buildings.find((b) => b.type === "hearth");
+  return h ? g2.center(h) : [MAP / 2, MAP / 2];
+}
+function wtPost(g2, st, i) {
+  const f = st.flag || (() => {
+    const y = wtDone(g2, "wt_yard")[0];
+    return y ? [y.x + 1, y.y + 2.6] : wtHome(g2);
+  })();
+  return [f[0] + (i % 6 - 2.5) * 0.7, f[1] + Math.floor(i / 6) * 0.8 + 0.6];
+}
+function wtSide(g2, [x, y]) {
+  const [hx, hy] = wtHome(g2), dx = x - hx, dy = y - hy;
+  return Math.abs(dx) > Math.abs(dy) ? dx > 0 ? "east" : "west" : dy > 0 ? "south" : "north";
+}
+function wtGo(g2, u, x, y, foe) {
+  const tx = Math.max(0, Math.min(MAP - 1, Math.floor(x))), ty = Math.max(0, Math.min(MAP - 1, Math.floor(y))), key = ty * MAP + tx;
+  if (u.to === key && u.path?.length && u.ver === g2.version) return;
+  // a moving target is only worth a new path once it has gone a few steps
+  if (u.path?.length && u.ver === g2.version && u.wait > 0 && u.to !== void 0 && Math.hypot(u.to % MAP - tx, Math.floor(u.to / MAP) - ty) < 3) return;
+  g2.wtFoe = foe;
+  const p = g2.astar(Math.max(0, Math.min(MAP - 1, Math.floor(u.x))), Math.max(0, Math.min(MAP - 1, Math.floor(u.y))), tx, ty, 0, 0);
+  g2.wtFoe = 0;
+  u.to = key;
+  u.ver = g2.version;
+  u.wait = 3;
+  u.path = p ? p.tiles.slice(1) : [];
+  u.end = [x, y];
+}
+function wtMove(u, sp, dt) {
+  let left = sp * dt;
+  while (left > 0.001) {
+    const last2 = u.path?.length, k = last2 ? u.path[0] : -1, tx = last2 > 1 ? k % MAP + 0.5 : u.end?.[0] ?? u.x, ty = last2 > 1 ? Math.floor(k / MAP) + 0.5 : u.end?.[1] ?? u.y, d = Math.hypot(tx - u.x, ty - u.y);
+    if (d <= left) {
+      u.x = tx;
+      u.y = ty;
+      left -= d;
+      if (!last2) return;
+      u.path.shift();
+      if (!u.path.length) return;
+    } else {
+      u.x += (tx - u.x) / d * left;
+      u.y += (ty - u.y) / d * left;
+      return;
+    }
+  }
+}
+var wtShot = (g2, x, y, X, Y, k) => {
+  if (g2.quiet) return;
+  (g2.wtShots ||= []).push({ x, y, X, Y, k, t: g2.time });
+  if (g2.wtShots.length > 60) g2.wtShots.shift();
+};
+var wtNear = (l, x, y, r, f) => {
+  let b = null, bd = r;
+  for (const q of l) {
+    if (f && !f(q)) continue;
+    const d = Math.hypot(q.x - x, q.y - y);
+    if (d <= bd) {
+      bd = d;
+      b = q;
+    }
+  }
+  return b;
+};
+function wtFoes(g2, st, n, at3, hold, fid) {
+  const F2 = WT_FAC[fid];
+  const era = g2.era, mul = (1 + 0.11 * st.wave + 0.2 * era) * WT_LV[st.level].hp;
+  for (let i = 0; i < n; i++) {
+    const boss = !hold && st.wave > 0 && st.wave % 5 === 4 && i === 0 || hold && i === 0, r = g2.rand(), k = boss ? "chief" : r < F2.mix[0] ? "thief" : r < F2.mix[1] ? "brute" : "sling";
+    const hp = Math.round(WT_FOE[k].hp * mul * F2.hp);
+    st.e.push({ i: ++st.id, k, f: fid, x: at3[0] + 0.5 + (g2.rand() - 0.5) * 2.4, y: at3[1] + 0.5 + (g2.rand() - 0.5) * 2.4, hp, max: hp, t: 0, hold: hold ? 1 : 0, wait: 0 });
+  }
+  for (const e of st.e) {
+    e.px ??= e.x;
+    e.py ??= e.y;
+  }
+}
+function wtRaid(g2, st) {
+  const id = st.who && st.f[st.who] && wtMood(st, st.who) === "war" ? st.who : wtWho(g2, st);
+  if (!id) {
+    st.next = g2.time + 200;
+    st.warned = 0;
+    st.who = "";
+    return;
+  }
+  st.who = id;
+  const at3 = [st.f[id].x, st.f[id].y + 2], n = wtSize(g2, st);
+  st.f[id].raids++;
+  st.raid = { at: g2.time, n, beat: 0, took: {}, broke: 0, from: at3, gang: WT_FAC[id].name, f: id };
+  st.next = 0;
+  st.warned = 0;
+  st.who = "";
+  wtFoes(g2, st, n, at3, 0, id);
+  g2.say(`${st.raid.gang} are on the march: ${n} of them, from the ${wtSide(g2, at3)}.`, "bad", wtClose(g2, at3)?.id);
+  g2.emit("event", { id: "wt" });
+}
+function wtClose(g2, [x, y]) {
+  return g2.buildings.reduce((a, b) => {
+    const [cx, cy] = g2.center(b), d = Math.hypot(cx - x, cy - y);
+    return !a || d < a[0] ? [d, b] : a;
+  }, null)?.[1];
+}
+function wtEnd(g2, st) {
+  const r = st.raid, lost = Object.values(r.took).reduce((a, b) => a + b, 0), clean = !lost && !r.broke, coins = Math.round((18 + r.n * 5) * (1 + g2.era * 0.7) * (clean ? 1.5 : 1) * (r.beat / r.n) * (1 + 0.25 * wtHon(st, "map")));
+  st.wave++;
+  st.raid = null;
+  st.next = g2.time + WT_LV[st.level].gap * (0.85 + g2.rand() * 0.3);
+  g2.coins += coins;
+  st.beat += r.beat;
+  if (r.beat >= r.n / 2) {
+    st.won++;
+    if (clean) st.clean++;
+    if (st.won % 2 === 0) st.pts++;
+    st.cheer = g2.time + 150;
+    g2.computeMods();
+    // a good beating earns a little respect
+    if (st.f[r.f]) st.f[r.f].rel = Math.min(14, st.f[r.f].rel + 4);
+  }
+  st.log.unshift({ t: g2.time, gang: r.gang, n: r.n, beat: r.beat, lost, broke: r.broke, coins });
+  st.log.length = Math.min(8, st.log.length);
+  g2.say(clean ? `${r.gang} were seen off without taking a thing. The town found ${coins} coins they dropped.` : `The raid is over. ${r.beat} of ${r.n} driven off${lost ? `, ${lost} goods lost` : ""}${r.broke ? `, ${r.broke} building${r.broke > 1 ? "s" : ""} to mend` : ""}.`, r.beat >= r.n / 2 ? "good" : "bad");
+}
+// ---- factions: who they are to you, where they live
+var wtMood = (st, id) => {
+  const f = st.f[id];
+  return f.rel >= 60 ? "ally" : f.rel >= 15 ? "peace" : "war";
+};
+var wtGuards = (g2, st, id) => Math.max(3, Math.min(24, Math.round((4 + g2.era * 1.6 + st.f[id].fell * 2) * WT_FAC[id].num * (st.level === "off" ? 0.65 : WT_LV[st.level].n))));
+var wtGift = (g2, id) => {
+  const c = {};
+  for (const k of WT_FAC[id].likes) c[k] = Math.round(18 * (1 + g2.era * 0.8) / Math.max(0.5, GOODS[k].price / 4));
+  c.coins = 25 * (1 + g2.era);
+  return c;
+};
+function wtSettle(g2, st) {
+  if (!g2.done.wt_watch || st.tried === g2.version) return;
+  const want = Object.keys(WT_FAC).filter((k) => WT_FAC[k].era <= g2.era && !st.f[k]);
+  if (!want.length) return;
+  st.tried = g2.version;
+  const id = want[0], [hx, hy] = wtHome(g2);
+  let at3 = null, bs = -1e9;
+  for (let y = 3; y < MAP - 3; y++) for (let x = 3; x < MAP - 3; x++) {
+    const d = Math.hypot(x - hx, y - hy);
+    if (d < 15) continue;
+    let ok = true, tr = 0, wa = 0;
+    for (let j = -1; j <= 1 && ok; j++) for (let i = -1; i <= 1; i++) {
+      const k = (y + j) * MAP + x + i, t2 = g2.terrain[k];
+      if (g2.occ[k] || g2.road[k] || t2 === T.WATER || g2.stepCost(k) > 2) {
+        ok = false;
+        break;
+      }
+      if (t2 === T.FOREST) tr++;
+    }
+    if (!ok || g2.buildings.some((b) => Math.abs(b.x + b.w / 2 - x) < b.w / 2 + 3 && Math.abs(b.y + b.h / 2 - y) < b.h / 2 + 3)) continue;
+    for (let i = -5; i <= 5; i++) for (const k of [y * MAP + x + i, (y + i) * MAP + x]) if (g2.terrain[k] === T.WATER) wa++;
+    const near = Math.min(99, ...Object.values(st.f).map((f) => Math.hypot(f.x - x, f.y - y)));
+    if (near < 9) continue;
+    const sc = Math.min(near, 26) - Math.abs(d - 27) * 0.8 + (WT_FAC[id].land === "wood" ? tr * 1.5 : WT_FAC[id].land === "water" ? wa * 1.5 : -tr) + (x * 7 + y * 13 + g2.seed) % 5;
+    if (sc > bs && g2.astar(x, y, Math.floor(hx), Math.floor(hy), 0, 0)) {
+      bs = sc;
+      at3 = [x, y];
+    }
+  }
+  if (!at3) return;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const k = (at3[1] + j) * MAP + at3[0] + i;
+    if (g2.terrain[k] === T.FOREST) g2.setTerrain(k, T.GRASS);
+  }
+  g2.mapVersion++;
+  g2.sites_();
+  st.f[id] = { x: at3[0], y: at3[1], rel: WT_FAC[id].rel, fell: 0, raids: 0, pact: "" };
+  g2.emit("road");
+  if (!g2.quiet) g2.say(`${WT_FAC[id].name} have settled to the ${wtSide(g2, at3)}. ${WT_FAC[id].hello}`, "info");
+}
+// the ones most likely to come: angry first, then whoever has waited longest
+function wtWho(g2, st) {
+  const l = Object.keys(st.f).filter((k) => wtMood(st, k) === "war" && !(st.camp && st.camp.f === k));
+  if (!l.length) return null;
+  return l.sort((a, b) => st.f[a].rel - st.f[b].rel + (st.f[a].raids - st.f[b].raids) * 14)[0];
+}
+function wtHurt(g2, st, e, n) {
+  e.hp -= n;
+  if (e.hp > 0) return;
+  st.e.splice(st.e.indexOf(e), 1);
+  if (e.got) {
+    g2.give(e.got);
+    if (st.raid) for (const k in e.got) st.raid.took[k] = Math.max(0, (st.raid.took[k] || 0) - e.got[k]);
+  }
+  if (!e.hold && st.raid) st.raid.beat++;
+  wtShot(g2, e.x, e.y, e.x, e.y, "puff");
+}
+function wtStep(g2, st, dt) {
+  const foes = st.e, fit = wtFit(st), broke = g2.coins < 1 ? 0.6 : 1, sharp = (1 + 0.12 * wtHon(st, "point")) * broke;
+  if (!foes.length && !fit.some((u) => u.path?.length) && st.order !== "march" && st.still === fit.length && !st.moved) return;
+  st.moved = 0;
+  // the watch
+  let still3 = 0;
+  fit.forEach((u, i) => {
+    const K = WT_KIND[u.k];
+    u.px = u.x;
+    u.py = u.y;
+    u.t = Math.max(0, u.t - dt);
+    u.wait = (u.wait || 0) - dt;
+    const post2 = wtPost(g2, st, i), march = st.order === "march" && st.camp;
+    let f = wtNear(foes, u.x, u.y, march ? 7 : 8, (e) => !e.hold || march);
+    // hold the line until they are close to the flag, or already among the buildings
+    if (!f && !march) f = wtNear(foes, post2[0], post2[1], 40, (e) => !e.hold && (e.in || Math.hypot(e.x - post2[0], e.y - post2[1]) < 13));
+    if (f) {
+      const d = Math.hypot(f.x - u.x, f.y - u.y);
+      if (d <= K.r) {
+        u.path = [];
+        u.end = null;
+        u.face = f.x - u.x;
+        if (u.t <= 0) {
+          u.t = K.gap;
+          u.hit = g2.time;
+          if (K.r > 2) wtShot(g2, u.x, u.y, f.x, f.y, K.shot);
+          wtHurt(g2, st, f, K.dmg * sharp);
+        }
+      } else {
+        wtGo(g2, u, f.x, f.y);
+        wtMove(u, K.sp * (1 + 0.12 * wtHon(st, "legs")), dt);
+      }
+    } else {
+      const to = march ? [st.camp.x + 0.5 + (i % 5 - 2) * 0.6, st.camp.y + 2.4 + Math.floor(i / 5) * 0.6] : post2;
+      if (Math.hypot(to[0] - u.x, to[1] - u.y) > 0.15) {
+        if (!u.path?.length && Math.hypot(to[0] - u.x, to[1] - u.y) < 1.5) u.end = to;
+        else wtGo(g2, u, to[0], to[1]);
+        wtMove(u, K.sp * (1 + 0.12 * wtHon(st, "legs")), dt);
+      } else {
+        u.path = [];
+        still3++;
+      }
+    }
+    const max = wtHp(st, u.k);
+    if (u.hp < max && !f) u.hp = Math.min(max, u.hp + dt * (wtDone(g2, "wt_healer").length ? 3 : 1));
+  });
+  st.still = still3;
+  // towers and engines
+  for (const b of g2.buildings) {
+    const G2 = WT_GUN[b.type];
+    if (!G2 || b.build > 0) continue;
+    b.wt = Math.max(0, (b.wt || 0) - dt);
+    if (b.wt > 0 || !foes.length || BUILDINGS[b.type].workers && !b.staff) continue;
+    const [x, y] = g2.center(b), f = wtNear(foes, x, y, G2.r + wtHon(st, "eyes"), (e) => !e.hold);
+    if (!f) continue;
+    b.wt = G2.gap;
+    wtShot(g2, x, y - 1.2, f.x, f.y, G2.shot);
+    const fx = f.x, fy = f.y;
+    if (G2.splash) {
+      for (const e of [...foes]) if (Math.hypot(e.x - fx, e.y - fy) <= G2.splash) wtHurt(g2, st, e, G2.dmg);
+      wtShot(g2, fx, fy, fx, fy, "boom");
+    } else wtHurt(g2, st, f, G2.dmg);
+  }
+  // raiders
+  const flee = st.raid && g2.time - st.raid.at > 200;
+  for (const e of [...foes]) {
+    const K = { ...WT_FOE[e.k], sp: WT_FOE[e.k].sp * (WT_FAC[e.f]?.sp || 1), dmg: WT_FOE[e.k].dmg * (WT_FAC[e.f]?.dmg || 1) };
+    e.px = e.x;
+    e.py = e.y;
+    e.t = Math.max(0, e.t - dt);
+    e.wait -= dt;
+    const s2 = wtNear(fit, e.x, e.y, e.hold ? 6 : K.r, (u) => !u.rest);
+    if (s2 && Math.hypot(s2.x - e.x, s2.y - e.y) <= K.r && !e.got) {
+      e.face = s2.x - e.x;
+      if (e.t <= 0) {
+        e.t = 1.4;
+        e.hit = g2.time;
+        if (K.r > 2) wtShot(g2, e.x, e.y, s2.x, s2.y, "stone");
+        s2.hp -= K.dmg * (1 + 0.05 * st.wave) * WT_LV[st.level].hp;
+        if (s2.hp <= 0) {
+          s2.rest = Math.round(wtDone(g2, "wt_healer").length ? 40 : 90);
+          s2.hp = 0;
+          wtShot(g2, s2.x, s2.y, s2.x, s2.y, "puff");
+        }
+      }
+      continue;
+    }
+    if (e.hold) {
+      if (s2) {
+        wtGo(g2, e, s2.x, s2.y);
+        wtMove(e, K.sp, dt);
+      }
+      continue;
+    }
+    if (!e.in && g2.occ[Math.floor(e.y) * MAP + Math.floor(e.x)] || e.goal && Math.hypot((g2.byId.get(e.goal)?.x ?? 99) - e.x, (g2.byId.get(e.goal)?.y ?? 99) - e.y) < 4) e.in = 1;
+    if (flee || e.got || e.done) {
+      const out = st.raid?.from || [1, 1];
+      wtGo(g2, e, out[0] + 0.5, out[1] + 0.5, 1);
+      wtMove(e, K.sp * (e.got ? 0.85 : 1.1), dt);
+      if (!e.path?.length && Math.hypot(e.x - out[0] - 0.5, e.y - out[1] - 0.5) < 1) foes.splice(foes.indexOf(e), 1);
+      continue;
+    }
+    // a wall in the way has to come down first
+    const k = e.path?.[0], w = k !== void 0 && g2.byId.get(g2.occ[k]);
+    if (w && WT_WALLS[w.type] && w.build <= 0) {
+      if (e.t <= 0) {
+        e.t = 1.2;
+        e.hit = g2.time;
+        w.wh = (w.wh ?? WT_WALLS[w.type]) - K.dmg * (e.k === "brute" || e.k === "chief" ? 2 : 1);
+        if (w.wh <= 0) {
+          w.wh = void 0;
+          w.build = 25;
+          if (st.raid) st.raid.broke++;
+          g2.touch(false);
+        }
+      }
+      continue;
+    }
+    let b = g2.byId.get(e.goal);
+    if (!b || b.build > 0) {
+      const can = e.k === "thief" || e.k === "sling" ? (q) => BUILDINGS[q.type].store && Object.keys(q.s).some((k2) => q.s[k2] >= 3) : (q) => BUILDINGS[q.type].cycle || WT_GUN[q.type];
+      let bd = 1e9;
+      b = null;
+      for (const q of g2.buildings) if (q.build <= 0 && q.type !== "hearth" && can(q)) {
+        const [x, y] = g2.center(q), d = Math.hypot(x - e.x, y - e.y) + (e.i * 7 + q.id * 13) % 9;
+        if (d < bd) {
+          bd = d;
+          b = q;
+        }
+      }
+      if (!b) b = g2.buildings.find((q) => q.type === "hearth");
+      e.goal = b?.id;
+    }
+    if (!b) {
+      e.done = 1;
+      continue;
+    }
+    const [cx, cy] = g2.center(b);
+    if (e.x > b.x - 0.8 && e.x < b.x + b.w + 0.8 && e.y > b.y - 0.8 && e.y < b.y + b.h + 0.8) {
+      e.path = [];
+      if (e.t > 0) continue;
+      e.t = 1;
+      e.hit = g2.time;
+      e.n = (e.n || 0) + 1;
+      if (e.n < 5) continue;
+      e.n = 0;
+      if (BUILDINGS[b.type].store) {
+        const good = Object.keys(b.s).filter((q) => b.s[q] >= 1).sort((p, q) => b.s[q] - b.s[p])[0];
+        if (good) {
+          const n = Math.min(Math.floor(b.s[good]), 5 + 3 * g2.era, Math.ceil(b.s[good] * 0.25));
+          b.s[good] -= n;
+          e.got = { [good]: n };
+          if (st.raid) st.raid.took[good] = (st.raid.took[good] || 0) + n;
+        } else e.done = 1;
+      } else {
+        b.build = Math.max(b.build, 14);
+        if (st.raid) st.raid.broke++;
+        g2.touch(false);
+        e.goal = 0;
+        e.broke = (e.broke || 0) + 1;
+        if (e.broke >= 1) e.done = 1;
+      }
+      continue;
+    }
+    wtGo(g2, e, cx, cy, 1);
+    if (!e.path?.length) {
+      e.done = 1;
+      continue;
+    }
+    wtMove(e, K.sp, dt);
+  }
+  if (st.raid && !foes.some((e) => !e.hold)) wtEnd(g2, st);
+  if (st.camp && st.order === "march") {
+    if (!fit.length) {
+      st.order = "guard";
+      g2.say("The march was turned back. Everyone is resting.", "bad");
+    } else {
+      if (!st.camp.up && fit.some((u) => Math.hypot(u.x - st.camp.x, u.y - st.camp.y) < 11)) {
+        st.camp.up = 1;
+        wtFoes(g2, st, st.camp.n, [st.camp.x, st.camp.y + 1], 1, st.camp.f);
+      }
+      if (st.camp.up && !foes.some((e) => e.hold) && fit.some((u) => Math.hypot(u.x - st.camp.x, u.y - st.camp.y) < 5)) {
+        const id = st.camp.f, m = (1 + 0.25 * wtHon(st, "map")) * st.camp.n, loot = { coins: Math.round(m * 14 * (1 + g2.era)), [WT_FAC[id].gives]: Math.round(m * 9 / Math.max(1, GOODS[WT_FAC[id].gives].price / 3)) };
+        g2.give(loot);
+        st.camps++;
+        st.pts++;
+        st.camp = null;
+        st.order = "guard";
+        st.cheer = g2.time + 150;
+        Object.assign(st.f[id], { fell: st.f[id].fell + 1, rel: 20, pact: "ask" });
+        g2.computeMods();
+        g2.say(`${WT_FAC[id].name} have laid down their arms. The watch is bringing home ${Object.keys(loot).map((k) => `${loot[k]} ${k === "coins" ? "coins" : GOODS[k].name.toLowerCase()}`).join(", ")}. Open Watch to settle terms.`, "good");
+        g2.emit("wtfell", id);
+      }
+    }
+  } else if (st.camp?.up && !foes.some((e) => e.hold)) st.camp.up = 0;
+  else if (st.camp?.up && st.order !== "march") {
+    st.e = foes.filter((e) => !e.hold);
+    st.camp.up = 0;
+  }
+}
+function wtTrain(g2, st, k) {
+  const K = WT_KIND[k];
+  if (!K || K.tech && !g2.done[K.tech]) return "Not learned yet.";
+  if (K.fac && !(st.f[K.fac] && wtMood(st, K.fac) === "ally")) return "Only friends lend you their people.";
+  if (!wtDone(g2, "wt_yard").length) return "Build a muster yard first.";
+  if (st.u.length + st.q.length >= wtRoom(g2)) return wtRoom(g2) >= 30 ? "Thirty is all the town can feed." : "The yard is full. Six to a yard.";
+  if (!g2.pay(K.cost)) return "Not enough materials.";
+  st.q.push({ k, left: 12 });
+}
+var init_watch = __esm({
+  "../kindlemark-site-full/src/ext/watch.js"() {
+    init_data();
+    WT_WALLS = { wt_fence: 45, wt_wall: 160 };
+    WT_LV = {
+      off: { name: "Peaceful", text: "No raids at all.", n: 0, hp: 0, gap: 1e9 },
+      easy: { name: "Quiet", text: "Small raids, far apart.", n: 0.65, hp: 0.8, gap: 620 },
+      normal: { name: "Lively", text: "A raid every seven minutes or so.", n: 1, hp: 1, gap: 430 },
+      hard: { name: "Fierce", text: "Big raids, close together.", n: 1.5, hp: 1.25, gap: 300 }
+    };
+    WT_KIND = {
+      spear: { name: "Spearfolk", hp: 34, dmg: 5, r: 1.4, sp: 1.7, gap: 1, cost: { wood: 6, stonetools: 1 }, tech: "wt_watch", text: "Steady in front." },
+      bow: { name: "Archers", hp: 20, dmg: 5, r: 5, sp: 1.7, gap: 1.5, shot: "arrow", cost: { wood: 14, stonetools: 1 }, tech: "wt_watch", text: "Weak up close. Keep spears ahead of them." },
+      sword: { name: "Swordsworn", hp: 62, dmg: 10, r: 1.4, sp: 1.8, gap: 1, cost: { bronzetools: 1, planks: 4 }, tech: "wt_bronze", text: "Bronze and nerve." },
+      cross: { name: "Crossbows", hp: 34, dmg: 14, r: 6, sp: 1.6, gap: 2, shot: "bolt", cost: { irontools: 1, planks: 6 }, tech: "wt_iron", text: "Slow, and worth waiting for." },
+      rifle: { name: "Riflemen", hp: 48, dmg: 22, r: 7, sp: 1.8, gap: 2, shot: "spark", cost: { steeltools: 1, clothes: 1 }, tech: "wt_powder", text: "One loud answer." },
+      reaver: { name: "Reavers", hp: 58, dmg: 13, r: 1.4, sp: 1.9, gap: 1, cost: { beer: 4, coins: 30 }, fac: "reavers", text: "Better with you than against you." },
+      corsair: { name: "Corsairs", hp: 36, dmg: 11, r: 4.5, sp: 2, gap: 1.2, shot: "bolt", cost: { fish: 12, coins: 40 }, fac: "corsairs", text: "Throwing knives, and far too many." },
+      knight: { name: "Covenant knights", hp: 130, dmg: 16, r: 1.4, sp: 1.4, gap: 1.2, cost: { iron: 6, coins: 60 }, fac: "covenant", text: "Plate from head to heel." },
+      goblin: { name: "Goblin sappers", hp: 26, dmg: 9, r: 1.3, sp: 2.5, gap: 0.8, cost: { berries: 14 }, fac: "goblins", text: "Quick, cheap, and thrilled to be asked." },
+      wolf: { name: "Wolfkin runners", hp: 54, dmg: 14, r: 1.4, sp: 2.9, gap: 0.9, cost: { meat: 8 }, fac: "wolfkin", text: "First to arrive, every time." },
+      scale: { name: "Fenscale spitters", hp: 42, dmg: 13, r: 5.5, sp: 1.7, gap: 1.3, shot: "spit", cost: { fish: 14, water: 14 }, fac: "fenscale", text: "It is only slightly poisonous." },
+      troll: { name: "Mossback trolls", hp: 240, dmg: 26, r: 1.7, sp: 1.1, gap: 1.8, cost: { stone: 40, wood: 20 }, fac: "trolls", text: "Walks slowly to where the trouble was." }
+    };
+    WT_FOE = {
+      thief: { name: "Thieves", hp: 16, dmg: 3, r: 1.3, sp: 1.9 },
+      brute: { name: "Brutes", hp: 44, dmg: 7, r: 1.4, sp: 1.1 },
+      sling: { name: "Slingers", hp: 16, dmg: 4, r: 4.5, sp: 1.5 },
+      chief: { name: "Chief", hp: 130, dmg: 12, r: 1.5, sp: 1.2 }
+    };
+    WT_GUN = {
+      wt_tower: { r: 6.5, dmg: 6, gap: 1.5, shot: "arrow" },
+      wt_ballista: { r: 8, dmg: 22, gap: 3, shot: "bolt" },
+      wt_cannon: { r: 9, dmg: 30, gap: 4, shot: "ball", splash: 1.8 }
+    };
+    WT_HON = {
+      shield: ["Thicker shields", "The watch can take 15% more"],
+      point: ["Sharper points", "The watch hits 12% harder"],
+      legs: ["Long legs", "The watch moves 12% faster"],
+      eyes: ["Keen eyes", "Towers and engines reach 1 tile further"],
+      map: ["Better maps", "25% more loot"]
+    };
+    // mix: chance of a quick one, then of a heavy one; the rest throw things
+    WT_FAC = {
+      goblins: { name: "The Tanglefoot goblins", kin: "Goblins", leader: "Grizzle Nib", era: 1, rel: -20, num: 1.5, hp: 0.65, dmg: 0.8, sp: 1.15, mix: [0.75, 0.82], land: "wood", likes: ["berries"], gives: "wood", unit: "goblin", hex: "#a6d46b", hello: "Nobody invited them, least of all them.", about: "Small, green and never fewer than you think. They steal food and shiny things." },
+      reavers: { name: "The Red Harrowers", kin: "People", leader: "Ingrith Vane", era: 1, rel: -40, num: 1, hp: 1, dmg: 1.1, sp: 1, mix: [0.35, 0.8], land: "open", likes: ["berries", "wood"], gives: "stone", unit: "reaver", hex: "#ff6a5a", hello: "They paint their shields before they paint their doors.", about: "Farmers who found that taking was quicker. They come for buildings first." },
+      wolfkin: { name: "The Long Howl", kin: "Wolfkin", leader: "Mother Ash", era: 2, rel: -15, num: 0.9, hp: 1.05, dmg: 1.2, sp: 1.45, mix: [0.7, 1], land: "wood", likes: ["meat"], gives: "wool", unit: "wolf", hex: "#c9d6e8", hello: "They sing at night, and it is quite good.", about: "Fast and proud. They respect a town that shares its hunt." },
+      corsairs: { name: "The Salt Banner", kin: "People", leader: "Captain Odo Finch", era: 2, rel: -30, num: 1.05, hp: 0.9, dmg: 1, sp: 1.05, mix: [0.45, 0.55], land: "water", likes: ["fish", "pottery"], gives: "bronze", unit: "corsair", hex: "#ffd35a", hello: "Their boats are upside down on the beach. That means they are staying.", about: "Sailors between ships. They throw knives and take whatever is stacked highest." },
+      fenscale: { name: "The Fenscale", kin: "Lizardfolk", leader: "Ssether the Patient", era: 3, rel: 0, num: 0.95, hp: 1.15, dmg: 1.1, sp: 0.95, mix: [0.2, 0.4], land: "water", likes: ["fish"], gives: "clay", unit: "scale", hex: "#5fd6c4", hello: "They were here before the river, they say.", about: "Calm until crowded. They fight from a distance, and spit." },
+      covenant: { name: "The Iron Covenant", kin: "People", leader: "Marshal Aldous Thorne", era: 3, rel: -50, num: 0.8, hp: 1.8, dmg: 1.3, sp: 0.85, mix: [0.15, 0.8], land: "open", likes: ["bread", "iron"], gives: "iron", unit: "knight", hex: "#b9a2ff", hello: "They have a rule for everything and a wall round the rules.", about: "Knights with a book of grievances. Few, slow and very hard to stop." },
+      trolls: { name: "The Mossbacks", kin: "Trolls", leader: "Old Under", era: 4, rel: -10, num: 0.45, hp: 3.4, dmg: 2, sp: 0.8, mix: [0, 0.85], land: "wood", likes: ["stone", "beer"], gives: "coal", unit: "troll", hex: "#8fae7a", hello: "The hill turned out to be asleep.", about: "Each is the size of a shed, and about as quick to anger." }
+    };
+    const names = ["Wat", "Bryn", "Isolde", "Tam", "Greta", "Osric", "Pell", "Maud", "Hob", "Linnet", "Corwin", "Dagny", "Edda", "Fenn", "Rook", "Sorrel", "Ulla", "Joss", "Ivo", "Marn", "Tilly", "Garrick", "Nesta", "Orin", "Quill", "Rhoda", "Swithin", "Thora", "Alder", "Vesper"];
+    const g3 = (name, w, h, cost, time, desc, o = {}) => ({ name, cat: "guard", w, h, cost, time, desc, ...o });
+    watch_default = {
+      id: "watch",
+      name: "The Watch",
+      blurb: "Train soldiers, build walls and towers, and see off raiders. Nobody dies: the hurt rest and come back. Raids only start once you build a muster yard, and you choose how fierce they are. Seven factions, of people and of stranger folk, settle on the map to be fought, bribed or befriended.",
+      content: {
+        buildings: {
+          wt_yard: g3("Muster yard", 2, 2, { wood: 30, stone: 14 }, 14, "Trains and houses six soldiers. Building the first one is what gets you noticed: raids begin a few minutes later. Open Watch to train."),
+          wt_tower: g3("Watchtower", 1, 1, { wood: 20, stone: 10 }, 10, "One lookout with a bow. Shoots raiders within six and a half tiles.", { workers: 1, aura: { r: 6.5, happy: 0 } }),
+          wt_fence: g3("Palisade", 1, 1, { wood: 4 }, 2, "Raiders must break it or go round. Your own people know where the gate is."),
+          wt_healer: g3("Healer’s tent", 1, 1, { wood: 16, water: 10, clothes: 1 }, 8, "The hurt are back in under a minute, and everyone mends three times as fast.", { unique: true }),
+          wt_wall: g3("Stone wall", 1, 1, { stone: 10 }, 4, "Three and a half times as strong as a palisade."),
+          wt_ballista: g3("Ballista", 1, 1, { planks: 20, iron: 6 }, 14, "A very large bow. Slow, strong, and reaches eight tiles.", { workers: 1, aura: { r: 8, happy: 0 } }),
+          wt_cannon: g3("Cannon", 1, 1, { steel: 14, bricks: 16 }, 18, "Hits everything close to where it lands. Reaches nine tiles.", { workers: 2, aura: { r: 9, happy: 0 } })
+        },
+        techs: {
+          wt_watch: { era: 1, name: "The watch", cost: 90, req: ["paths"], unlock: ["wt_yard", "wt_tower", "wt_fence"], desc: "Muster yards, watchtowers and palisades. Spearfolk and archers." },
+          wt_bronze: { era: 2, name: "Swordsworn", cost: 900, req: ["wt_watch"], unlock: ["wt_healer"], desc: "Soldiers with bronze, and a healer’s tent." },
+          wt_iron: { era: 3, name: "Walls and engines", cost: 4200, req: ["wt_bronze"], unlock: ["wt_wall", "wt_ballista"], desc: "Stone walls, ballistas and crossbows." },
+          wt_powder: { era: 4, name: "Powder", cost: 16e3, req: ["wt_iron"], unlock: ["wt_cannon"], desc: "Cannon and riflemen." }
+        },
+        goals: [
+          { id: "wt_first", text: "Raise a watch of 4", hint: "Build a muster yard, then open Watch to train.", give: { coins: 60 }, test: (g2) => [g2.x.watch.u.length, 4], when: (g2) => !!g2.done.wt_watch },
+          { id: "wt_win", text: "See off a raid", hint: "Soldiers stand by the flag. Towers help.", give: { coins: 120 }, test: (g2) => [Math.min(1, g2.x.watch.won), 1], when: (g2) => !!g2.goalsDone.wt_first && g2.x.watch.level !== "off" },
+          { id: "wt_camp", text: "Take a stronghold", hint: "Every faction has one on the map. Open Watch, Factions, and march.", give: { coins: 300 }, test: (g2) => [Math.min(1, g2.x.watch.camps), 1], when: (g2) => !!g2.goalsDone.wt_win && g2.x.watch.level !== "off" },
+          { id: "wt_ally", text: "Win a faction’s friendship", hint: "Send gifts, or beat them and then share bread.", give: { coins: 300 }, test: (g2) => [Math.min(1, Object.keys(g2.x.watch.f).filter((k) => wtMood(g2.x.watch, k) === "ally").length), 1], when: (g2) => !!g2.goalsDone.wt_first },
+          { id: "wt_peace", text: "Be at peace with all seven factions", give: { coins: 4000 }, test: (g2) => [Object.keys(g2.x.watch.f).filter((k) => wtMood(g2.x.watch, k) !== "war").length, 7], when: (g2) => g2.era >= 4 && !!g2.goalsDone.wt_ally },
+          { id: "wt_ten", text: "See off 10 raids", give: { coins: 900 }, test: (g2) => [g2.x.watch.won, 10], when: (g2) => !!g2.goalsDone.wt_camp && g2.x.watch.level !== "off" }
+        ]
+      },
+      init: () => ({ u: [], q: [], e: [], id: 0, wave: 0, next: 0, level: "normal", order: "guard", flag: null, raid: null, camp: null, f: {}, who: "", camps: 0, won: 0, clean: 0, beat: 0, pts: 0, hon: {}, log: [], cheer: 0 }),
+      step(g2, st, dt) {
+        if (g2.still || g2.quiet) return;
+        wtStep(g2, st, dt);
+      },
+      second(g2, st) {
+        if (g2.quiet || g2.still) {
+          if (st.next) st.next++;
+          return;
+        }
+        for (const u of st.u) if (u.rest && --u.rest <= 0) {
+          const y = wtDone(g2, "wt_yard")[0], [x, z2] = y ? g2.center(y) : wtHome(g2);
+          Object.assign(u, { rest: 0, hp: wtHp(st, u.k), x, y: z2, px: x, py: z2, path: [], to: -1 });
+          st.moved = 1;
+        }
+        if (g2.tickN % 20 === 0) wtSettle(g2, st);
+        if (g2.tickN % 120 === 0) for (const k in st.f) {
+          const f = st.f[k];
+          if (f.pact === "tribute" && f.rel >= 15) {
+            g2.give({ coins: 8 * (1 + g2.era), [WT_FAC[k].gives]: Math.max(1, Math.round((6 + 4 * g2.era) / Math.max(1, GOODS[WT_FAC[k].gives].price / 3))) });
+            f.rel -= 1.5;
+            if (f.rel < 15) {
+              f.pact = "";
+              f.rel = -25;
+              g2.say(`${WT_FAC[k].name} have stopped paying tribute, and started sharpening things.`, "bad");
+            }
+          } else if (f.pact !== "friend" && f.pact !== "ask" && f.rel > WT_FAC[k].rel) f.rel = Math.max(WT_FAC[k].rel, f.rel - (f.rel >= 60 ? 0.2 : 0.7));
+        }
+        if (st.u.length) g2.coins = Math.max(0, g2.coins - st.u.length * 0.6 / 60);
+        const yard = wtDone(g2, "wt_yard");
+        if (st.q.length && yard.length && --st.q[0].left <= 0) {
+          const { k } = st.q.shift(), y = yard[st.u.length % yard.length], [x, z2] = g2.center(y);
+          st.u.push({ i: ++st.id, k, name: names[(st.id * 7 + g2.seed % 13) % names.length], x, y: z2, px: x, py: z2, hp: wtHp(st, k), t: 0, wait: 0, rest: 0 });
+          st.moved = 1;
+        }
+        if (st.cheer && g2.time > st.cheer) {
+          st.cheer = 0;
+          g2.computeMods();
+        }
+        if (st.level === "off" || st.raid || !yard.length) return;
+        if (!st.next) st.next = g2.time + 270;
+        const left2 = st.next - g2.time;
+        if (left2 <= 60 && !st.warned) {
+          st.warned = 1;
+          st.who = wtWho(g2, st) || "";
+          st.from = st.who ? [st.f[st.who].x, st.f[st.who].y] : null;
+          if (st.from) g2.say(`${WT_FAC[st.who].name} are arming, to the ${wtSide(g2, st.from)}. They set off in a minute.`, "bad", wtClose(g2, st.from)?.id);
+        }
+        if (left2 <= 0) wtRaid(g2, st);
+      },
+      mods(g2, st, add) {
+        if (st.cheer) add({ happy: 5 });
+      },
+      canPlace(g2, st, type, x, y, w, h) {
+        for (const k in st.f) {
+          const c = st.f[k];
+          if (x + w > c.x - 1 && x < c.x + 2 && y + h > c.y - 1 && y < c.y + 2) return `${WT_FAC[k].name} live here.`;
+        }
+      },
+      advice(g2, st, add) {
+        if (st.raid) {
+          const e = st.e.find((q) => !q.hold);
+          if (e) add(4, `Raid: ${st.e.filter((q) => !q.hold).length} left`, wtClose(g2, [e.x, e.y])?.id);
+        } else if (st.warned && st.from && st.who) add(3, `${WT_FAC[st.who]?.name || "Raiders"} set off in ${Math.max(0, Math.ceil(st.next - g2.time))} s`, wtClose(g2, st.from)?.id);
+        else if (Object.values(st.f).some((f) => f.pact === "ask")) add(3, "A beaten faction is waiting for your terms");
+        else if (st.level !== "off" && !st.u.length && !st.q.length && wtDone(g2, "wt_yard").length) add(2, "Nobody is on watch yet", wtDone(g2, "wt_yard")[0].id);
+      },
+      tools(g2, st) {
+        return g2.done.wt_watch ? [{ id: "flag", cat: "guard", label: "Rally flag", mode: {}, icon: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><path d="M18 54V6" stroke="#c98d4e" stroke-width="5" stroke-linecap="round"/><path d="M20 8h30l-9 10 9 10H20z" fill="#ff8a5a" stroke="#0f262c" stroke-width="2"/></svg>'), tip: "<b>Rally flag</b><p>The watch stands here, and goes after raiders within reach of it.</p>" }] : [];
+      },
+      hover(app2) {
+        app2.showTip(app2.touch ? "Tap where the watch should stand." : "Click where the watch should stand.");
+      },
+      click(app2, g2, st, mode, at3) {
+        const k = at3[1] * MAP + at3[0];
+        if (g2.stepCost(k) < 0) return "They would rather not stand in the water.";
+        st.flag = [at3[0] + 0.5, at3[1] + 0.5];
+        st.order = "guard";
+        st.moved = 1;
+        app2.setMode({ k: "none" });
+        return null;
+      },
+      first(ui, g2, st, b) {
+        if (b.type !== "wt_yard") return "";
+        return `<section>${ui.kit.btn("open", "watch", "Train and command", "go")}<p class="mute" style="margin-top:6px">${st.u.length} of ${wtRoom(g2)} soldiers.</p></section>`;
+      },
+      explain(g2, st, b) {
+        if (WT_GUN[b.type] && b.build <= 0) return b.staff ? ["ok", "Keeping a lookout."] : ["bad", "Nobody to stand here. It needs a worker."];
+        if (WT_WALLS[b.type] && b.build <= 0) return ["ok", b.wh ? `Battered: ${Math.round(b.wh / WT_WALLS[b.type] * 100)}% left.` : "Standing firm."];
+      },
+      book: {
+        label: "Watch",
+        key: "7",
+        title: "The Watch",
+        show: (g2) => !!g2.done.wt_watch,
+        dot: (g2, st) => !!st.raid || st.pts > 0 || Object.values(st.f).some((f) => f.pact === "ask") || !!st.warned,
+        side: (ui, g2, st) => `<span class="mute">${st.won} raid${st.won === 1 ? "" : "s"} seen off, ${st.camps} stronghold${st.camps === 1 ? "" : "s"} taken</span>`,
+        html(ui, g2, st) {
+          const { btn: btn2, bar: bar2, span: span3, esc: esc3 } = ui.kit, yard = wtDone(g2, "wt_yard").length, room = wtRoom(g2), fit = wtFit(st), mine = wtPower(g2, st), them = wtThreat(g2, st);
+          const now = st.level === "off" ? '<h3>All quiet</h3><span class="mute">Raids are switched off below.</span>' : st.raid ? `<h3 class="bad">${st.raid.gang}</h3><span>${st.e.filter((e) => !e.hold).length} of ${st.raid.n} still here</span>${bar2(st.raid.beat / st.raid.n, "b")}` : !yard ? '<h3>No watch yet</h3><span class="mute">Build a muster yard, on the Defence shelf. Raids begin a few minutes after.</span>' : `<h3>Next raid</h3><span>${st.next ? `in ${span3(Math.max(0, st.next - g2.time))}, about ${wtSize(g2, st)} fighters` : "Soon"}</span>`;
+          const odds = `<div class="fx"><span>Your strength</span><b>${mine}</b><span>Theirs next time</span><b>${st.level === "off" ? 0 : them}</b></div><span class="${mine >= them ? "good" : "bad"}">${st.level === "off" ? "" : mine >= them * 1.3 ? "You should manage easily." : mine >= them ? "It will be close." : "Train more, or add a tower."}</span>`;
+          const troops = Object.keys(WT_KIND).map((k) => {
+            const K = WT_KIND[k], n = st.u.filter((u) => u.k === k).length, q = st.q.filter((u) => u.k === k).length;
+            if (K.fac && !st.f[K.fac]) return "";
+            return (K.fac ? wtMood(st, K.fac) === "ally" : g2.done[K.tech]) ? `<div class="card"><div class="row"><h3 class="grow">${K.name}</h3><b>${n}${q ? ` <span class="mute">+${q}</span>` : ""}</b></div><span class="mute">${K.text}</span><span>Health ${wtHp(st, k)}, hits for ${K.dmg}${K.r > 2 ? `, reaches ${K.r} tiles` : ""}</span><span>${ui.cost(K.cost)}</span>${btn2("x-watch", `train:${k}`, "Train one", "go", yard && st.u.length + st.q.length < room && g2.canPay(K.cost) ? "" : "disabled")}${n ? btn2("x-watch", `drop:${k}`, "Send one home") : ""}</div>` : `<div class="card" style="opacity:.6"><h3>${K.name}</h3><span class="mute">${K.fac ? `Befriend ${WT_FAC[K.fac].name.replace("The", "the")} first.` : `Learn ${TECHS[K.tech]?.name || "more"} first.`}</span></div>`;
+          }).join("");
+          const hurt = st.u.filter((u) => u.rest);
+          const camp = Object.keys(st.f).length ? `<h3 style="margin:16px 0 6px">Factions</h3><div class="cards">${Object.keys(st.f).map((k) => {
+            const f = st.f[k], F2 = WT_FAC[k], mood2 = wtMood(st, k), there = st.order === "march" && st.camp?.f === k, gift = wtGift(g2, k), n = wtGuards(g2, st, k);
+            return `<div class="card" style="border-left:5px solid ${F2.hex}"><div class="row">${wtFace(k)}<div class="grow"><b>${F2.name}</b><br><small class="mute">${F2.kin}, led by ${F2.leader}. ${wtSide(g2, [f.x, f.y]).replace(/^./, (c) => c.toUpperCase())}.</small><br><b class="${mood2 === "war" ? "bad" : "good"}">${mood2 === "war" ? "At war" : mood2 === "ally" ? "Friends" : f.pact === "tribute" ? "Paying tribute" : "Truce"}</b></div></div><span class="mute">${F2.about}</span>${bar2((f.rel + 60) / 160, mood2 === "war" ? "b" : "m")}${f.pact === "ask" ? `<span class="warn">Beaten. What now?</span><div class="menu">${btn2("x-watch", `terms:${k}:tribute`, `<b>Take tribute</b><br><small>Coins and ${GOODS[F2.gives].name.toLowerCase()} every minute, until they have had enough</small>`)}${btn2("x-watch", `terms:${k}:friend`, `<b>Share bread</b><br><small>Friends for good. ${WT_KIND[F2.unit].name} will serve in the watch</small>`)}</div>` : there ? btn2("x-watch", "order:guard", "Call the watch back", "wideb") : `${mood2 === "ally" ? `<span class="good">${WT_KIND[F2.unit].name} can join the watch.</span>` : `<span>Gift ${ui.cost(gift)}</span>`}<div class="row">${mood2 === "ally" ? "" : btn2("x-watch", `gift:${k}`, "Send gift", "", g2.canPay(gift) ? "" : "disabled")}${mood2 === "war" ? btn2("x-watch", `march:${k}`, `Attack (${n})`, "danger", fit.length ? "" : "disabled") : ""}${btn2("x-watch", `see:${k}`, "Find")}</div>`}</div>`;
+          }).join("")}</div>` : "";
+          const hon = `<h3 style="margin:16px 0 6px">Honours ${st.pts ? `<span class="good">${st.pts} to spend</span>` : ""}</h3><p class="mute">One for every second raid seen off, and one for each stronghold.</p><div class="cards" style="margin-top:8px">${Object.keys(WT_HON).map((k) => `<div class="card"><div class="row"><b class="grow">${WT_HON[k][0]}</b><span>${wtHon(st, k)}/3</span></div><span class="mute">${WT_HON[k][1]}</span>${btn2("x-watch", `honour:${k}`, "Take it", "", st.pts && wtHon(st, k) < 3 ? "" : "disabled")}</div>`).join("")}</div>`;
+          return `<div class="cards"><div class="card">${now}</div><div class="card">${odds}</div></div>${camp}<h3 style="margin:16px 0 6px">Soldiers ${st.u.length}/${room}</h3><p class="mute">Each costs a little over half a coin a minute.${hurt.length ? ` Resting: ${hurt.map((u) => `${esc3(u.name)} (${u.rest} s)`).join(", ")}.` : ""}${st.q.length ? ` Training: ${st.q.length}, next in ${Math.max(1, st.q[0].left)} s.` : ""}</p><div class="cards" style="margin-top:8px">${troops}</div>${hon}<h3 style="margin:16px 0 6px">How fierce</h3><div class="cards">${Object.keys(WT_LV).map((k) => `<button class="card ${st.level === k ? "on" : ""}" data-a="x-watch" data-v="level:${k}"><h3>${WT_LV[k].name}</h3><span>${WT_LV[k].text}</span></button>`).join("")}</div>${st.log.length ? `<h3 style="margin:16px 0 6px">Lately</h3>${st.log.map((l) => `<p>${l.gang}: ${l.beat} of ${l.n} driven off${l.lost ? `, <span class="bad">${l.lost} goods lost</span>` : ', <span class="good">nothing taken</span>'}, +${l.coins} coins</p>`).join("")}` : ""}`;
+        }
+      },
+      actions: {
+        train: (app2, g2, st, k) => wtTrain(g2, st, k),
+        drop(app2, g2, st, k) {
+          const i = st.u.findIndex((u) => u.k === k);
+          if (i < 0) return;
+          st.u.splice(i, 1);
+          const c = {};
+          for (const q in WT_KIND[k].cost) c[q] = WT_KIND[k].cost[q];
+          g2.give(c);
+        },
+        order(app2, g2, st, o) {
+          st.order = "guard";
+          st.camp = null;
+          st.e = st.e.filter((e) => !e.hold);
+          st.moved = 1;
+          for (const u of st.u) u.path = [];
+        },
+        march(app2, g2, st, k) {
+          if (!st.f[k] || wtMood(st, k) !== "war") return "You are not at war with them.";
+          if (!wtFit(st).length) return "Nobody is fit to march.";
+          st.e = st.e.filter((e) => !e.hold);
+          st.camp = { x: st.f[k].x, y: st.f[k].y, n: wtGuards(g2, st, k), up: 0, f: k };
+          st.order = "march";
+          for (const u of st.u) u.path = [];
+          app2.ui.close();
+          app2.view.focus({ x: st.f[k].x, y: st.f[k].y, w: 1, h: 1 });
+          g2.say(`The watch is marching on ${WT_FAC[k].name.replace("The", "the")}.`, "info");
+        },
+        gift(app2, g2, st, k) {
+          if (!st.f[k]) return;
+          if (!g2.pay(wtGift(g2, k))) return "Not enough to send.";
+          const was = wtMood(st, k);
+          st.f[k].rel = Math.min(100, st.f[k].rel + 22);
+          const now = wtMood(st, k);
+          if (now === "ally") st.f[k].pact = "friend";
+          if (now !== was) g2.say(now === "ally" ? `${WT_FAC[k].name} call you friends now.` : `${WT_FAC[k].name} have agreed to a truce. It fades unless you keep in touch.`, "good");
+        },
+        terms(app2, g2, st, k, t2) {
+          const f = st.f[k];
+          if (!f || f.pact !== "ask") return;
+          f.pact = t2 === "friend" ? "friend" : "tribute";
+          f.rel = t2 === "friend" ? 80 : 45;
+        },
+        see(app2, g2, st, k) {
+          if (!st.f[k]) return;
+          app2.ui.close();
+          app2.view.focus({ x: st.f[k].x, y: st.f[k].y, w: 1, h: 1 });
+        },
+        honour(app2, g2, st, k) {
+          if (!WT_HON[k] || st.pts < 1 || wtHon(st, k) >= 3) return "No honours to spend.";
+          st.pts--;
+          st.hon[k] = wtHon(st, k) + 1;
+        },
+        level(app2, g2, st, k) {
+          if (!WT_LV[k]) return;
+          st.level = k;
+          if (k === "off") {
+            st.e = [];
+            st.raid = null;
+            st.camp = null;
+            st.order = "guard";
+            st.next = 0;
+            st.warned = 0;
+          } else if (!st.raid) st.next = st.next ? Math.min(st.next, g2.time + WT_LV[k].gap) : 0;
+        }
+      },
+      demo(g2, st) {
+        for (const k of ["wt_watch", "wt_bronze", "wt_iron", "wt_powder"]) g2.done[k] = 1;
+        g2.unlockCache = null;
+        const h = g2.buildings.find((b) => b.type === "hearth");
+        for (const type of ["wt_yard", "wt_yard", "wt_tower", "wt_tower", "wt_ballista", "wt_cannon", "wt_healer", "wt_fence", "wt_fence", "wt_wall", "wt_wall"]) out: for (let r = 3; r < 16; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || g2.canPlace(type, h.x + dx, h.y + dy)) continue;
+          const q = g2.place(type, h.x + dx, h.y + dy, 0, true);
+          if (q.b) q.b.build = 0;
+          break out;
+        }
+        const y = wtDone(g2, "wt_yard")[0];
+        if (y) ["spear", "spear", "spear", "sword", "sword", "bow", "bow", "cross", "cross", "rifle", "rifle"].forEach((k, i) => st.u.push({ i: ++st.id, k, name: names[i], x: y.x + i % 6 * 0.6, y: y.y + 2.5 + Math.floor(i / 6) * 0.8, hp: wtHp(st, k), t: 0, wait: 0, rest: 0 }));
+        st.wave = 3;
+        for (let i = 0; i < 7; i++) {
+          st.tried = -1;
+          wtSettle(g2, st);
+        }
+        st.next = g2.time + 45;
+      }
+    };
+  }
+});
+
 // ../kindlemark-site-full/src/ext/index.js
 var EXTS, MODKEYS, own;
 var init_ext = __esm({
@@ -6273,8 +6975,9 @@ var init_ext = __esm({
     init_digs();
     init_cook();
     init_quarters();
+    init_watch();
     init_trials();
-    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, skies_default, digs_default, cook_default, quarters_default, trials_default];
+    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, skies_default, digs_default, cook_default, quarters_default, watch_default, trials_default];
     MODKEYS = [];
     EVENTS.push(...MORE_EVENTS);
     own = (kind, id, e) => {
@@ -6979,7 +7682,12 @@ var init_sim = __esm({
         const r = this.road[k];
         if (r) return r === 2 ? 0.33 : 0.5;
         const o = this.occ[k];
-        if (o) return o === a || o === b ? 1 : BUILDINGS3[this.byId.get(o)?.type]?.cat === "decor" ? 1.6 : 3.5;
+        if (o) {
+          if (o === a || o === b) return 1;
+          const q = this.byId.get(o), d = BUILDINGS3[q?.type];
+          if (WT_WALLS?.[q?.type]) return this.wtFoe && q.build <= 0 ? 14 : 1.6;
+          return d?.cat === "decor" ? 1.6 : 3.5;
+        }
         const t2 = this.terrain[k];
         return t2 === T5.WATER ? -1 : t2 === T5.FOREST ? 1.4 : SOLID.has(t2) ? 2.4 : t2 === T5.SAND ? 1.2 : 1;
       }
@@ -8134,7 +8842,7 @@ var init_sim = __esm({
         if (this.season() === 2 && this.stock("wood") < this.pop * 1.5 * (1 + this.mods.warm)) add(2, `Winter in ${Math.round(this.seasonLeft())} s: homes will want about ${Math.ceil(this.pop * 2.2 * (1 + this.mods.warm))} wood`);
         if (this.jobs > this.pop + 1) add(this.jobs > this.pop * 1.25 ? 2 : 1, `${this.jobs - this.pop} jobs have nobody to do them`);
         if (this.settle?.why && this.beds <= this.pop && this.idle <= 4) add(1, "Every bed is taken");
-        if (this.idle > 4) add(1, `${this.idle} people have no job`);
+
         const g2 = {};
         for (const b of this.buildings) {
           if (b.build > 0 || !BUILDINGS3[b.type].cycle || b.eff > 0.45) continue;
@@ -8197,7 +8905,7 @@ var init_sim = __esm({
         o.roads = r;
         o.b = this.buildings.map((b) => {
           const c = {};
-          for (const k of ["id", "type", "x", "y", "w", "h", "rot", "build", "lvl", "prio", "p", "busy", "eff", "hap", "n", "sat", "deny", "tool", "spec", "stage", "from", "keep"]) if (b[k] !== void 0) c[k] = b[k];
+          for (const k of ["id", "type", "x", "y", "w", "h", "rot", "wh", "build", "lvl", "prio", "p", "busy", "eff", "hap", "n", "sat", "deny", "tool", "spec", "stage", "from", "keep"]) if (b[k] !== void 0) c[k] = b[k];
           c.s = {};
           for (const k in b.s) if (b.s[k] > 1e-4) c.s[k] = Math.round(b.s[k] * 1e3) / 1e3;
           for (const a of b.agents) if (a && !(TOOL_IDS.includes(a.good) && !BUILDINGS3[b.type].store)) c.s[a.good] = (c.s[a.good] || 0) + a.amt;
@@ -15278,8 +15986,255 @@ var quarters_view_default = {
   }
 };
 
+// ../kindlemark-site-full/src/ext/watch.view.js
+init_watch();
+// how each faction is drawn: skin, shirt, hat, ears and size
+var WT_DRESS = {
+  goblins: { skin: C.leaf, top: C.wood, legs: C.soil, hair: C.leaf, ears: "side", small: 1 },
+  reavers: { skin: C.skin, top: C.red, legs: C.wood, hair: C.autumn, hat: C.metal },
+  wolfkin: { skin: C.stone, top: C.slate, legs: C.coal, hair: C.stone, ears: "up" },
+  corsairs: { skin: C.skin, top: C.gold, legs: C.blue, hair: C.coal, hat: C.blue },
+  fenscale: { skin: C.teal, top: C.thatch, legs: C.teal, hair: C.teal, tail: 1 },
+  covenant: { skin: C.metal, top: C.plaster, legs: C.metal, hair: C.metal, hat: C.metal },
+  trolls: { skin: C.stone, top: C.moss || C.leaf, legs: C.stone, hair: C.leaf, big: 1 }
+};
+var WT_OWN = {
+  spear: { skin: C.skin, top: C.blue, legs: C.wood, hair: C.wood, hat: C.thatch },
+  bow: { skin: C.skin, top: C.green, legs: C.wood, hair: C.thatch, hat: C.leaf },
+  sword: { skin: C.skin, top: C.blue, legs: C.slate, hair: C.wood, hat: C.gold },
+  cross: { skin: C.skin, top: C.teal, legs: C.slate, hair: C.coal, hat: C.metal },
+  rifle: { skin: C.skin, top: C.blue, legs: C.coal, hair: C.wood, hat: C.coal }
+};
+var WT_ARMS = { spear: "spear", bow: "bow", sword: "sword", cross: "cross", rifle: "gun", reaver: "axe", corsair: "sword", knight: "sword", goblin: "club", wolf: "claw", scale: "claw", troll: "log", thief: "club", brute: "axe", sling: "bow", chief: "sword" };
+var wtMan = (who, arm, dir, a, chief) => fkPic(`wt${who}${arm}${dir}${a}${chief ? 1 : 0}`, 34, 38, (p) => {
+  const L = WT_DRESS[who] || WT_OWN[who], ox = 9, oy = 14;
+  if (L.big) {
+    const s2 = L.skin, sway = a % 2;
+    for (const x of [11, 19]) p.rect(x, 29 + (x === 11 ? sway : 1 - sway), 5, 7, s2[2]).v_(x, 29, 6, s2[4]);
+    p.ball(17, 20 - sway, 11, 11, s2, 1, 4).ball(17, 15 - sway, 10, 5, C.leaf, 1, 4);
+    p.ball(17 + (dir === "right" ? 5 : 0), 10 - sway, 6, 6, s2, 1, 5).rect(12 + (dir === "right" ? 5 : 0), 4 - sway, 10, 3, C.leaf[3]);
+    if (dir !== "up") p.rect(15 + (dir === "right" ? 5 : 0), 9 - sway, 2, 2, INK).rect(19 + (dir === "right" ? 4 : 0), 9 - sway, 2, 2, INK).h_(15 + (dir === "right" ? 4 : 0), 13 - sway, 5, s2[1]);
+    p.rect(27, 10, 4, 20, C.wood[3]).v_(27, 10, 20, C.wood[5]).v_(30, 10, 20, C.wood[1]);
+    return;
+  }
+  const m = person3({ ...L, hat: chief ? C.gold : L.hat }, dir, a), up = a % 2;
+  p.put(m, ox, oy);
+  if (L.small) {
+    // shorter: the hat line goes and the ears stick out
+    p.rect(ox, oy, 16, 3, 0);
+  }
+  const hy = oy + 7 - up;
+  if (L.ears === "side") p.rect(ox + 1, hy, 3, 2, L.skin[3]).h_(ox + 1, hy, 3, L.skin[4]).rect(ox + 12, hy, 3, 2, L.skin[2]);
+  if (L.ears === "up") p.rect(ox + 4, hy - 6, 2, 4, L.skin[3]).rect(ox + 10, hy - 6, 2, 4, L.skin[2]).set(ox + 4, hy - 6, L.skin[5]);
+  if (L.tail) p.line(ox + 4, oy + 16, ox - 2, oy + 20, L.skin[2]).line(ox + 4, oy + 15, ox - 2, oy + 19, L.skin[3]);
+  const x = ox + 14, y = oy + 12;
+  if (arm === "spear") p.v_(x, oy - 6, 25, C.wood[4]).v_(x + 1, oy - 6, 25, C.wood[2]).rect(x, oy - 11, 2, 5, C.metal[5]).set(x, oy - 12, C.metal[4]);
+  if (arm === "bow") p.line(x, y - 7, x + 3, y - 2, C.wood[4]).line(x + 3, y - 2, x + 3, y + 1, C.wood[4]).line(x + 3, y + 1, x, y + 6, C.wood[3]).v_(x, y - 6, 12, C.plaster[4]);
+  if (arm === "cross") p.h_(x - 3, y, 9, C.wood[4]).h_(x - 3, y + 1, 9, C.wood[2]).v_(x + 4, y - 4, 9, C.metal[4]);
+  if (arm === "sword") p.rect(x, y - 9, 2, 10, C.metal[5]).v_(x + 1, y - 9, 10, C.metal[3]).h_(x - 2, y + 1, 6, C.gold[3]).rect(x, y + 2, 2, 2, C.wood[3]);
+  if (arm === "axe") p.rect(x, y - 8, 2, 14, C.wood[3]).rect(x - 1, y - 10, 6, 5, C.metal[4]).h_(x - 1, y - 10, 6, C.metal[5]);
+  if (arm === "club") p.line(x - 1, y + 3, x + 3, y - 5, C.wood[3]).rect(x + 2, y - 8, 3, 4, C.wood[4]);
+  if (arm === "gun") p.line(x - 3, y + 3, x + 4, y - 8, C.wood[3]).line(x - 1, y + 1, x + 5, y - 9, C.metal[4]);
+  if (arm === "claw") p.h_(x - 1, y + 1, 3, C.plaster[5]).h_(x - 1, y + 3, 3, C.plaster[5]);
+});
+var wtFaces = {};
+var wtFace = (id) => {
+  if (!wtFaces[id]) {
+    const q = wtMan(id, "none", "down", 1, 0), c = document.createElement("canvas");
+    c.width = c.height = 68;
+    const x = c.getContext("2d");
+    x.imageSmoothingEnabled = false;
+    WT_DRESS[id].big ? x.drawImage(q.c, 0, 2, 34, 34, 0, 0, 68, 68) : x.drawImage(q.c, 5, 13, 24, 24, 0, 0, 68, 68);
+    wtFaces[id] = c.toDataURL();
+  }
+  return `<img src="${wtFaces[id]}" alt="" style="width:48px;height:48px;flex:none">`;
+};
+var WT_ROOF = { goblins: [C.thatch, C.wood, C.green], reavers: [C.red, C.wood, C.red], wolfkin: [C.slate, C.wood, C.ice], corsairs: [C.blue, C.wood, C.gold], fenscale: [C.thatch, C.sand, C.teal], covenant: [C.slate, C.stone, C.pink], trolls: [C.stone, C.stone, C.leaf] };
+var wtHold = (id, f) => fkPic(`hold${id}${f}`, 116, 124, (p) => {
+  const [roof, wall, flag] = WT_ROOF[id], b = 118;
+  p.patch(58, b - 22, 52, 22, C.soil, 2).floor();
+  // back row of stakes, or a stone wall
+  const post2 = (x, y) => id === "covenant" ? p.wall("stone", x, y - 18, 8, 18).rect(x, y - 21, 4, 3, C.stone[4]) : id === "trolls" ? p.ball(x + 4, y - 7, 7, 9, C.stone, 1, 4) : id === "fenscale" ? p.v_(x + 1, y - 22, 22, C.thatch[4]).v_(x + 4, y - 26, 26, C.thatch[3]).v_(x + 6, y - 20, 20, C.thatch[2]) : p.rect(x, y - 17, 6, 17, C.wood[3]).v_(x, y - 17, 17, C.wood[5]).v_(x + 5, y - 17, 17, C.wood[1]).rect(x + 1, y - 20, 4, 3, C.wood[4]).set(x + 2, y - 21, C.wood[5]);
+  for (let x = 8; x < 104; x += 8) post2(x, b - 40);
+  for (let y = b - 34; y < b - 6; y += 8) post2(6, y), post2(104, y);
+  if (id === "trolls") {
+    p.ball(58, b - 34, 34, 30, C.stone, 1, 4).ball(52, b - 58, 22, 9, C.leaf, 1, 4).ball(58, b - 20, 13, 16, C.coal, 0, 1);
+    p.ball(24, b - 16, 10, 8, C.stone, 1, 5).ball(94, b - 18, 10, 9, C.stone, 1, 5);
+  } else if (id === "fenscale") {
+    for (const [x, y, r] of [[36, b - 24, 18], [80, b - 26, 20]]) p.ball(x, y, r, r, roof, 1, 5).ball(x, y + r - 7, 6, 8, C.coal, 0, 1);
+    p.ball(58, b - 6, 14, 4, C.water, 2, 4);
+  } else {
+    const hut = (cx, y, hw, h) => {
+      p.wall(id === "covenant" ? "stone" : "wood", cx - hw + 3, y - h, hw * 2 - 5, h);
+      p.gable(cx, y - h - hw + 2, hw, hw - 3, 6, roof, id === "covenant" ? "tile" : "thatch").rect(cx - 3, y - 10, 7, 10, C.coal[1]);
+    };
+    hut(34, b - 14, 17, 15);
+    hut(82, b - 16, 18, 16);
+    if (id === "covenant") p.wall("stone", 48, b - 72, 20, 54).rect(46, b - 76, 24, 5, C.stone[4]).rect(46, b - 80, 5, 4, C.stone[4]).rect(56, b - 80, 5, 4, C.stone[4]).rect(65, b - 80, 5, 4, C.stone[4]).rect(55, b - 60, 6, 9, C.coal[1]);
+    if (id === "wolfkin") for (const x of [54, 64]) p.rect(x, b - 34, 4, 30, C.wood[4]).stamp(x - 3, b - 42, ["w.....w.", "ww...ww.", "wwwwwww.", "wkwwwkw.", ".wwwww..", "..wkw..."], { w: C.plaster[4], k: C.coal[0] });
+    if (id === "corsairs") p.ball(58, b - 9, 18, 7, C.wood, 1, 4).h_(42, b - 14, 32, C.wood[5]);
+  }
+  // the banner
+  const fx = 57, fy = id === "covenant" ? b - 108 : b - 96;
+  p.v_(fx, fy, id === "covenant" ? 30 : 62, C.wood[4]).v_(fx + 1, fy, id === "covenant" ? 30 : 62, C.wood[2]);
+  for (let i = 0; i < 20; i++) {
+    const w = Math.round(Math.sin(i / 3 + f * 1.57) * 1.6);
+    p.v_(fx + 2 + i, fy + 2 + w, 13 - (i > 15 ? (i - 15) * 2 : 0), flag[i % 7 === 0 ? 2 : i < 3 ? 4 : 3]);
+  }
+  if (id !== "fenscale") p.flame(58, b - 4, 1, f);
+});
+var wtBar = (c, x, y, k, col) => {
+  c.fillStyle = "#0f262c";
+  c.fillRect(x - 9, y - 1, 18, 4);
+  c.fillStyle = col;
+  c.fillRect(x - 8, y, Math.max(1, Math.round(16 * k)), 2);
+};
+var wtFence = (p, stone) => {
+  const b = stone ? 58 : 56;
+  p.floor();
+  if (stone) p.wall("stone", 8, b - 30, 32, 28).rect(7, b - 33, 34, 4, C.stone[4]).h_(7, b - 33, 34, C.stone[5]).rect(8, b - 38, 8, 5, C.stone[4]).rect(20, b - 38, 8, 5, C.stone[4]).rect(32, b - 38, 8, 5, C.stone[4]);
+  else {
+    for (let i = 0; i < 5; i++) p.rect(8 + i * 6.5 | 0, b - 28 + i % 2 * 2, 6, 27 - i % 2 * 2, C.wood[3]).v_(8 + i * 6.5 | 0, b - 28 + i % 2 * 2, 25, C.wood[5]).v_(13 + i * 6.5 | 0, b - 28 + i % 2 * 2, 25, C.wood[1]).rect(9 + i * 6.5 | 0, b - 31 + i % 2 * 2, 4, 3, C.wood[4]);
+    for (const y of [22, 11]) p.rect(8, b - y, 32, 3, C.wood[4]).h_(8, b - y + 2, 32, C.wood[1]);
+  }
+};
+var watch_view_default = {
+  sprites: {
+    wt_yard: { up: 40, frames: 4, fps: 5, draw(p, f) {
+      const b = 104;
+      p.patch(40, b - 26, 32, 24, C.sand, 3).floor();
+      for (const y of [b - 58, b - 8]) for (let x = 9; x < 70; x += 10) p.rect(x, y, 3, 10, C.wood[4]).v_(x + 2, y, 10, C.wood[1]);
+      p.h_(9, b - 55, 62, C.wood[4]).h_(9, b - 54, 62, C.wood[2]);
+      p.wall("wood", 13, b - 48, 30, 18).gable(28, b - 66, 19, 14, 7, C.blue, "tile").rect(24, b - 40, 8, 11, C.coal[1]);
+      p.rect(57, b - 34, 3, 26, C.wood[3]).rect(50, b - 30, 17, 3, C.wood[4]).ball(58, b - 36, 5, 5, C.thatch, 2, 5).ball(58, b - 23, 6, 7, C.thatch, 1, 4).ball(58, b - 23, 2, 2, C.red, 3, 4);
+      for (let i = 0; i < 3; i++) p.line(16 + i * 5, b - 9, 19 + i * 5, b - 27, C.wood[4]).rect(18 + i * 5, b - 30, 2, 4, C.metal[5]);
+      p.v_(46, b - 88, 60, C.wood[4]).v_(47, b - 88, 60, C.wood[2]);
+      for (let i = 0; i < 18; i++) p.v_(48 + i, b - 86 + Math.round(Math.sin(i / 3 + f * 1.57) * 1.5), 12, C.blue[i < 3 ? 4 : i % 6 === 0 ? 2 : 3]);
+    } },
+    wt_tower: { up: 60, draw(p) {
+      const b = 92;
+      p.patch(24, b - 5, 15, 5, C.stone, 3).floor();
+      p.wall("stone", 13, b - 20, 23, 18);
+      for (const x of [13, 32]) p.rect(x, b - 56, 4, 38, C.wood[3]).v_(x, b - 56, 38, C.wood[5]);
+      p.line(16, b - 22, 32, b - 46, C.wood[2]).line(32, b - 22, 16, b - 46, C.wood[2]);
+      p.rect(9, b - 58, 31, 10, C.wood[4]).h_(9, b - 58, 31, C.wood[5]).h_(9, b - 49, 31, C.wood[1]);
+      p.gable(24, b - 86, 18, 13, 6, C.red, "tile").rect(21, b - 68, 6, 10, C.skin[3]).rect(20, b - 64, 8, 6, C.blue[3]).rect(20, b - 71, 8, 3, C.thatch[4]);
+    } },
+    wt_fence: { up: 24, draw: (p) => wtFence(p, false) },
+    wt_wall: { up: 26, draw: (p) => wtFence(p, true) },
+    wt_healer: { up: 36, draw(p) {
+      const b = 68;
+      p.patch(24, b - 5, 15, 5, C.sand, 3).floor();
+      for (let j = 0; j < 38; j++) {
+        const h = Math.round(j * 0.42);
+        p.h_(24 - h, b - 42 + j, h * 2 + 1, C.plaster[j % 9 === 8 ? 3 : 4]).h_(24, b - 42 + j, h + 1, C.plaster[3]);
+      }
+      p.rect(20, b - 15, 9, 12, C.coal[1]).rect(22, b - 30, 5, 13, C.green[3]).rect(18, b - 26, 13, 5, C.green[3]).v_(24, b - 50, 9, C.wood[3]);
+    } },
+    wt_ballista: { up: 26, draw(p) {
+      const b = 58;
+      p.patch(24, b - 5, 15, 5, C.stone, 3).floor();
+      p.line(12, b - 3, 24, b - 18, C.wood[3]).line(36, b - 3, 24, b - 18, C.wood[2]).line(13, b - 3, 25, b - 18, C.wood[4]).rect(21, b - 20, 7, 16, C.wood[3]);
+      p.rect(8, b - 24, 32, 5, C.wood[4]).h_(8, b - 24, 32, C.wood[5]).h_(8, b - 20, 32, C.wood[1]);
+      p.line(33, b - 40, 37, b - 24, C.metal[4]).line(37, b - 20, 33, b - 5, C.metal[4]).line(34, b - 40, 14, b - 22, C.plaster[4]).line(34, b - 5, 14, b - 22, C.plaster[4]);
+      p.h_(12, b - 26, 30, C.metal[5]).rect(40, b - 28, 4, 5, C.metal[4]);
+    } },
+    wt_cannon: { up: 18, draw(p) {
+      const b = 50;
+      p.patch(24, b - 5, 15, 5, C.stone, 3).floor();
+      p.wall("brick", 9, b - 10, 30, 8);
+      for (let i = 0; i < 24; i++) p.v_(14 + i, b - 24 - (i >> 2), 10 - (i > 19 ? -2 : i >> 3), C.coal[i % 8 === 0 ? 4 : 3]).set(14 + i, b - 24 - (i >> 2), C.metal[4]);
+      p.ball(18, b - 9, 7, 7, C.wood, 1, 5).ball(18, b - 9, 2, 2, C.metal, 3, 5);
+      p.ball(36, b - 5, 3, 3, C.coal, 1, 4).ball(41, b - 4, 3, 3, C.coal, 1, 4);
+    } }
+  },
+  goods: {},
+  frame(v, g2, st, xv, dt, frac = 0) {
+    const f = Math.floor(v.clock * 6) % 4, see = (x, y) => x > v.left - 90 && y > v.top - 90 && x < v.left + v.W + 90 && y < v.top + v.H + 130;
+    for (const k in st.f) {
+      const q = st.f[k], x = (q.x + 0.5) * 32, y = (q.y + 2) * 32;
+      if (see(x, y)) v.put(wtHold(k, f), x, y);
+    }
+    const one = (u, who, arm, chief) => {
+      const k = u.path?.length || u.end ? frac : 1, x = (u.px + (u.x - u.px) * k) * 32, y = (u.py + (u.y - u.py) * k) * 32;
+      if (!see(x, y)) return;
+      const dx = u.x - u.px, dy = u.y - u.py, go = Math.hypot(dx, dy) > 0.01, hit = g2.time - (u.hit ?? -9) < 0.45, dir = go ? Math.abs(dx) >= Math.abs(dy) ? "right" : dy > 0 ? "down" : "up" : hit ? "right" : "down", a = go && (g2.pace ?? 1) ? Math.floor(v.clock * 8 + u.i) % 4 : 1;
+      v.put(wtMan(who, arm, dir, a, chief), x + (hit ? Math.sign(u.face || 1) * 3 : 0), y + 6, { flip: dir === "right" && (go ? dx : u.face || 1) < 0 });
+    };
+    for (const u of st.u) if (!u.rest) {
+      const K = WT_KIND[u.k];
+      one(u, K.fac || u.k, WT_ARMS[u.k], 0);
+    }
+    for (const e of st.e) one(e, e.f, e.k === "chief" ? "sword" : WT_ARMS[e.k], e.k === "chief");
+  },
+  over(v, g2, st, xv, c, L, Tp) {
+    for (const u of st.u) if (!u.rest && u.hp < wtHp(st, u.k)) wtBar(c, Math.round(u.x * 32 - L), Math.round(u.y * 32 - 34 - Tp), u.hp / wtHp(st, u.k), "#a6d46b");
+    for (const e of st.e) wtBar(c, Math.round(e.x * 32 - L), Math.round(e.y * 32 - 34 - Tp), e.hp / e.max, "#ff8a6b");
+    for (const b of g2.buildings) if (WT_WALLS[b.type] && b.wh) wtBar(c, Math.round((b.x + 0.5) * 32 - L), Math.round(b.y * 32 - 8 - Tp), b.wh / WT_WALLS[b.type], "#ffb347");
+    if (st.flag && st.u.length) {
+      const x = Math.round(st.flag[0] * 32 - L), y = Math.round(st.flag[1] * 32 - Tp);
+      c.fillStyle = "#0f262c";
+      c.fillRect(x - 2, y - 27, 4, 28);
+      c.fillRect(x + 1, y - 28, 17, 12);
+      c.fillStyle = "#c98d4e";
+      c.fillRect(x - 1, y - 26, 2, 26);
+      c.fillStyle = "#6fb0e8";
+      c.fillRect(x + 2, y - 27, 15, 10);
+    }
+    // names over the strongholds
+    c.save();
+    c.font = `600 ${Math.max(11, Math.round(20 / Math.max(1, v.z / v.dpr)))}px Georgia,serif`;
+    c.textAlign = "center";
+    c.lineJoin = "round";
+    for (const k in st.f) {
+      const q = st.f[k], x = Math.round((q.x + 0.5) * 32 - L), y = Math.round((q.y + 2) * 32 - 126 - Tp);
+      if (x < -120 || y < -20 || x > v.W + 120 || y > v.H + 20) continue;
+      c.lineWidth = 4;
+      c.strokeStyle = "#0f262c";
+      c.strokeText(WT_FAC[k].name, x, y);
+      c.fillStyle = WT_FAC[k].hex;
+      c.fillText(WT_FAC[k].name, x, y);
+    }
+    c.restore();
+    const l = g2.wtShots;
+    if (!l?.length) return;
+    xv.t = g2.time === xv.last ? Math.min(0.5, (xv.t || 0) + 1 / 60 * Math.max(1, g2.pace || 0)) : 0;
+    xv.last = g2.time;
+    const now = g2.time + xv.t;
+    g2.wtShots = l.filter((s2) => now - s2.t < 0.9);
+    for (const s2 of g2.wtShots) {
+      const T2 = now - s2.t, X = (q) => Math.round(q * 32 - L), Y = (q) => Math.round(q * 32 - 14 - Tp);
+      if (s2.k === "puff" || s2.k === "boom") {
+        const r = (s2.k === "boom" ? 44 : 14) * Math.min(1, T2 * 2.4);
+        c.fillStyle = s2.k === "boom" ? `rgba(255,170,70,${Math.max(0, 0.7 - T2)})` : `rgba(240,235,220,${Math.max(0, 0.7 - T2)})`;
+        for (let i = 0; i < 9; i++) {
+          const a = i / 9 * 6.283;
+          c.fillRect(X(s2.x) + Math.cos(a) * r - 4, Y(s2.y) + Math.sin(a) * r * 0.7 - 4, 8, 8);
+        }
+        continue;
+      }
+      const k = T2 / 0.4;
+      if (k > 1) continue;
+      const x = X(s2.x + (s2.X - s2.x) * k), y = Y(s2.y + (s2.Y - s2.y) * k) - Math.sin(k * 3.14) * (s2.k === "ball" ? 34 : s2.k === "spark" ? 0 : 14), a = Math.atan2(s2.Y - s2.y, s2.X - s2.x), n = s2.k === "bolt" ? 12 : 8;
+      if (s2.k === "ball" || s2.k === "stone" || s2.k === "spit") {
+        c.fillStyle = "#0f262c";
+        c.fillRect(x - 4, y - 4, 8, 8);
+        c.fillStyle = s2.k === "spit" ? "#5fd6c4" : s2.k === "ball" ? "#56606a" : "#c8c0b0";
+        c.fillRect(x - 3, y - 3, 6, 6);
+      } else {
+        c.strokeStyle = s2.k === "spark" ? "#ffe08a" : "#f3ecd9";
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(x - Math.cos(a) * n, y - Math.sin(a) * n);
+        c.lineTo(x, y);
+        c.stroke();
+      }
+    }
+  }
+};
+
 // ../kindlemark-site-full/src/ext/index.view.js
-var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, skies: skies_view_default, digs: digs_view_default, cook: cook_view_default, quarters: quarters_view_default, trials: trials_view_default };
+var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, skies: skies_view_default, digs: digs_view_default, cook: cook_view_default, quarters: quarters_view_default, watch: watch_view_default, trials: trials_view_default };
 
 // ../kindlemark-site-full/src/view.js
 var { MAP: N8, T: T6, BUILDINGS: BUILDINGS4, TICK: TICK4 } = data_exports;
@@ -16752,6 +17707,11 @@ var UI = class {
     const dot = (a, b, c) => {
       for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (a + i < 72 && b + j < 72) im.data.set([...c, 255], ((b + j) * 72 + a + i) * 4);
     };
+    if (!g2.off.watch) for (const k in g2.x.watch?.f || {}) {
+      const q = g2.x.watch.f[k], c = parseInt(WT_FAC[k].hex.slice(1), 16);
+      for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]]) dot(q.x + i, q.y + j, [c >> 16, c >> 8 & 255, c & 255]);
+    }
+    if (!g2.off.watch) for (const q of g2.x.watch?.e || []) dot(Math.max(0, Math.floor(q.x)), Math.max(0, Math.floor(q.y)), [255, 60, 40]);
     for (const q of g2.x.digs?.sites || []) dot(q.x, q.y, [255, 240, 120]);
     for (const q of g2.x.folk?.open || []) {
       const b = g2.byId.get(q.home);
@@ -16797,7 +17757,7 @@ var UI = class {
       return w ? `${TECHS4[w].name} needs ${TECHS4[w].pop} people.` : "Choose what to learn next.";
     })())}</small>`}</div>` : "";
     const head2 = (id, l, n) => `<button class="fold" data-a="fold" data-v="${id}" aria-expanded="${!this.fold[id]}"><h3>${l}${this.fold[id] && n ? ` <span class="mute">${n}</span>` : ""}</h3><i></i></button>`;
-    this.set("#left", `<div class="slate">${head2("goals", "Goals", goals2.length)}${this.fold.goals && !this.phone ? "" : goals2.map((q) => {
+    this.set("#left", `${this.jobsSlate()}<div class="slate">${head2("goals", "Goals", goals2.length)}${this.fold.goals && !this.phone ? "" : goals2.map((q) => {
       const [a, b] = g2.goalProgress(q);
       return `<div class="goal" data-a="aim" data-v="${q.id}" role="button" tabindex="0">${esc(q.text)}${b > 1 ? ` <span class="mute">${num2(Math.min(a, b))}/${num2(b)}</span>${bar(a / b)}` : ""}${q.hint ? `<small>${esc(this.say(q.hint))}</small>` : ""}</div>`;
     }).join("") || "Every goal is done."}</div>${r}${g2.plans.length ? `<button class="slate rs plan" data-a="open" data-v="plans"><b>${g2.plans.length} planned</b><small class="mute">${esc((() => {
@@ -16881,6 +17841,36 @@ var UI = class {
     const on2 = this.g.plans.some((q) => q.id === b.id);
     return btn(a, b.id, on2 ? "Planned. Tap to cancel" : "Do it when the materials are in", "wideb" + (on2 ? " on" : ""));
   }
+  // people against jobs: a slate that is always there, and a page with the detail
+  jobsNow() {
+    const g2 = this.g, pop = g2.pop || 0, jobs = g2.jobs || 0, work2 = Math.min(pop - (g2.idle || 0), jobs);
+    return { pop, jobs, work: Math.max(0, work2), idle: g2.idle || 0, open: Math.max(0, jobs - work2) };
+  }
+  jobsSlate() {
+    const j = this.jobsNow();
+    if (!j.pop) return "";
+    const m = Math.max(j.pop, j.jobs, 1), row = (l, n, c) => `<div class="jb"><span>${l}</span><span class="jbar"><i style="width:${Math.round(n / m * 100)}%;background:${c}"></i></span><b>${num2(n)}</b></div>`;
+    return `<div class="slate jobs" data-a="open" data-v="jobs" role="button" tabindex="0" aria-label="Open jobs and people">${row("People", j.pop, "var(--sky)")}${row("Jobs", j.jobs, "var(--ember)")}<small class="${j.idle ? "warn" : j.open ? "bad" : "good"}">${j.idle ? `${j.idle} ${j.idle === 1 ? "person has" : "people have"} no job` : j.open ? `${j.open} job${j.open === 1 ? "" : "s"} with nobody to do ${j.open === 1 ? "it" : "them"}` : "Everyone works, every job is filled"}</small></div>`;
+  }
+  m_jobs() {
+    const g2 = this.g, j = this.jobsNow(), by = {};
+    let off = 0;
+    for (const b of g2.buildings) {
+      const w = B4[b.type].workers;
+      if (!w || b.build > 0) continue;
+      const q = by[b.type] ||= { n: 0, has: 0, want: 0, id: b.id, prio: b.prio };
+      q.n++;
+      q.has += b.staff || 0;
+      if (b.prio) q.want += w;
+      else off += w;
+      if (b.prio !== q.prio) q.prio = -1;
+    }
+    const l = Object.keys(by).sort((a, b) => by[b].want - by[b].has - (by[a].want - by[a].has) || by[b].want - by[a].want), say = j.idle ? `<span class="warn">${j.idle} without a job.</span> Build more workplaces, or let homes wait.` : j.open ? `<span class="bad">${j.open} jobs have nobody.</span> Build homes, or turn the least useful work down.` : '<span class="good">Even.</span> Everyone works and every job is filled.';
+    return this.book("Jobs and people", `<div class="cards"><div class="card"><h3>${num2(j.pop)} people</h3><span>${num2(j.work)} working, ${num2(j.idle)} without a job</span><span class="mute">${num2(g2.beds || 0)} beds, ${num2(Math.max(0, (g2.beds || 0) - j.pop))} empty</span></div><div class="card"><h3>${num2(j.jobs)} jobs</h3><span>${num2(j.work)} filled, ${num2(j.open)} open</span>${off ? `<span class="mute">${off} more switched off</span>` : ""}</div><div class="card"><span>${say}</span></div></div>${l.length ? `<h3 style="margin:16px 0 8px">Who does what</h3><div class="menu">${l.map((k) => {
+      const q = by[k], full = q.has >= q.want;
+      return `<div class="slot jrow">${this.bi(k).replace('alt=""', 'alt="" class="ti"')}<div class="grow"><b>${esc(B4[k].name)}</b>${q.n > 1 ? ` <span class="mute">×${q.n}</span>` : ""}<br><span class="${full ? "mute" : "bad"}">${q.has}/${q.want} workers</span></div><span class="seg">${[["Off", 0], ["Low", 1], ["Normal", 2], ["High", 3]].map(([t2, v]) => btn("jobprio", `${k}:${v}`, t2, q.prio === v ? "on" : "")).join("")}</span></div>`;
+    }).join("")}</div><p class="mute" style="margin-top:8px">High is staffed first, then Normal, then Low.</p>` : ""}`, {});
+  }
   m_prints() {
     const l = this.app.prints(), g2 = this.g;
     return this.book("Blueprints", `${l.length ? `<div class="cards">${l.map((p) => {
@@ -16903,7 +17893,7 @@ var UI = class {
   }
   m_news() {
     const t2 = this.app.touch, it = (pic, h, p) => `<div class="slot">${pic}<div class="grow"><b>${h}</b><br><span class="mute">${p}</span></div></div>`, pb = (k) => this.bi(k).replace('alt=""', 'alt="" class="ti big"');
-    return this.book("What is new", `<div class="menu">${it(pb("potter"), "Districts", "Four workplaces of a kind side by side get a name and a bonus. Bigger ones get a charter.")}${it(pb("sawmill"), "Blueprints", "Box a block with Area, save it, and stamp it down again anywhere.")}${it(pb("fk_common"), "Townsfolk", "Families with wishes and stories. Look for speech bubbles over homes.")}${it(pb("sk_vane"), "Skies", "Storms to get ready for, fires to put out, stars to catch.")}${it(pb("dg_museum"), "Old Ground", "Dig up 24 old things and put them in a museum.")}${it(pb("ck_house"), "The Big Pot", "Put three things in a pot. Twenty recipes to find.")}${it(pb("st_fountain"), "Street life", "Twelve decorations, in their own Decor tab.")}${it(pb("storehouse"), "Plans", `Place something you cannot afford yet, and it starts when the materials are in.`)}${it(pb("tent"), "Easier to run", `${t2 ? "Tap" : "Click"} a goal to be shown where to start. Use Area to move or upgrade a whole block. ${t2 ? "Tap" : "Click"} any row in Goods to see what makes it.`)}</div><p class="mute" style="margin-top:10px">Your city is as you left it. New things to study are in Research.</p><p style="margin-top:12px">${btn("close-book", "", "Back to the city", "go")}</p>`, { sm: 1 });
+    return this.book("What is new", `<div class="menu">${it(pb("wt_yard"), "The Watch", "Soldiers, walls and towers, against seven factions of people, goblins, wolfkin, lizardfolk and trolls. Study The watch. No raids until you build a muster yard.")}${it(pb("potter"), "Districts", "Four workplaces of a kind side by side get a name and a bonus. Bigger ones get a charter.")}${it(pb("sawmill"), "Blueprints", "Box a block with Area, save it, and stamp it down again anywhere.")}${it(pb("fk_common"), "Townsfolk", "Families with wishes and stories. Look for speech bubbles over homes.")}${it(pb("sk_vane"), "Skies", "Storms to get ready for, fires to put out, stars to catch.")}${it(pb("dg_museum"), "Old Ground", "Dig up 24 old things and put them in a museum.")}${it(pb("ck_house"), "The Big Pot", "Put three things in a pot. Twenty recipes to find.")}${it(pb("st_fountain"), "Street life", "Twelve decorations, in their own Decor tab.")}${it(pb("storehouse"), "Plans", `Place something you cannot afford yet, and it starts when the materials are in.`)}${it(pb("tent"), "Easier to run", `${t2 ? "Tap" : "Click"} a goal to be shown where to start. Use Area to move or upgrade a whole block. ${t2 ? "Tap" : "Click"} any row in Goods to see what makes it.`)}</div><p class="mute" style="margin-top:10px">Your city is as you left it. New things to study are in Research.</p><p style="margin-top:12px">${btn("close-book", "", "Back to the city", "go")}</p>`, { sm: 1 });
   }
   m_guide() {
     const t2 = this.app.touch, tap = t2 ? "Tap" : "Click", sec = (h, l) => `<div class="card"><h3>${h}</h3>${l.map((x) => `<span>${x}</span>`).join("")}</div>`;
@@ -17005,7 +17995,7 @@ var UI = class {
     this.sheet = null;
     const x = EXTS.find((q) => q.id === name);
     if (x ? !x.book : !this[`m_${name}`]) return;
-    this.modal = { name, arg, live: ["plans", "good", "research", "goods", "trade", "council", "charts", "keepers", "legacy"].includes(name) || EXTS.some((e) => e.id === name) };
+    this.modal = { name, arg, live: ["jobs", "plans", "good", "research", "goods", "trade", "council", "charts", "keepers", "legacy"].includes(name) || EXTS.some((e) => e.id === name) };
     $("#modal").hidden = false;
     this.html.delete($("#modal"));
     this.paintModal();
@@ -17423,6 +18413,8 @@ var DEEDS = [
   ["cook", "Seconds, please", "Know 10 recipes", (g2) => g2.x.cook && Object.keys(g2.x.cook.known).length >= 10],
   ["cookall", "The whole cookbook", "Find all 20 recipes", (g2) => g2.x.cook && Object.keys(g2.x.cook.known).length >= 20],
   ["quarter", "A place for everything", "All five kinds of district at once", (g2) => g2.x.quarters && new Set(g2.x.quarters.q.map((q) => q.kind)).size >= 5],
+  ["wtwin", "Hold the wall", "See off 5 raids without losing a thing", (g2) => g2.x.watch && g2.x.watch.clean >= 5],
+  ["wtall", "Everyone at the table", "Be friends with all seven factions", (g2) => g2.x.watch && Object.keys(g2.x.watch.f).filter((k) => wtMood(g2.x.watch, k) === "ally").length >= 7],
   ["deep", "The bottom", "Dig the Deep 30 layers down", (g2) => g2.x.deep?.depth >= 30],
   ["works", "Built to last", "Finish 4 great works", (g2) => dN(g2, (b) => b.type.startsWith("gw_") && (b.stage || 0) >= BUILDINGS[b.type].stages.length) >= 4],
   ["gold", "Against the clock", "Win a gold medal in a trial", (g2) => Object.values(record().m).includes(3)],
@@ -18152,6 +19144,7 @@ var App = class {
     if (t2 === "goal") play("goal");
     if (t2 === "era") play("era");
     if (t2 === "event") play("event");
+    if (t2 === "wtfell") play("era");
     if (t2 === "won") {
       v.fly();
       v.focus(d);
@@ -19371,6 +20364,13 @@ var App = class {
         this.applyOpts();
         ui.render();
         return ui.modal && ui.paintModal();
+      case "jobprio": {
+        const [k, n] = v.split(":");
+        for (const q of g2.buildings) if (q.type === k) q.prio = +n;
+        g2.assign_?.();
+        ui.render();
+        return ui.paintModal();
+      }
       case "stampit":
         ui.close();
         this.setMode({ k: "stamp", print: this.prints().find((q) => q.id === +v) });

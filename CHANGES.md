@@ -92,3 +92,13 @@ New files: `src/ext/quarters.js`, `src/ext/quarters.view.js` (workplaces of a ki
 - `src/ui.js` `about()`: what a building does, what it uses and makes, its workers and its cost. Shown while placing it and when a standing one is selected
 - `src/main.js`: Text size and Save battery in the menu
 - `src/touch.js`: press and hold a building to move it, two-finger tap takes back a path, double tap open ground to zoom in
+
+## 16. The Watch: soldiers, walls, factions
+
+New files: `src/ext/watch.js`, `src/ext/watch.view.js`. Seven factions with strongholds on the map (three of people, plus goblins, wolfkin, lizardfolk and trolls), raids, marches, gifts, terms, allied soldiers, honours. New building tab "Defence" in `src/data.js` `BCATS`. `src/sim.js` `stepCost()` knows about walls (`wtFoe`), and buildings save `wh` (wall damage). Raids start only after a muster yard is built, and never while away.
+
+This was made without seeing the war and species work on the PC. Compare the two before merging them.
+
+## 17. Jobs and people
+
+`src/ui.js` `jobsNow()`, `jobsSlate()`, `m_jobs()`: people against jobs, always in the left panel. Opens a page with every trade, how many work there, and its priority.
