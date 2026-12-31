@@ -473,6 +473,10 @@ var init_data = __esm({
       seafaring: t(2, "Seafaring", 700, ["papermaking"], { unlock: ["harbour"], desc: "Far Shores: send ships to ruins, towns and outposts." }),
       navigation: t(3, "Navigation", 4500, ["seafaring", "ironage"], { fx: { ship: 0.35 }, desc: "Ships and rockets are 35% faster." }),
       colonies: t(4, "Colonies", 16e3, ["navigation", "steamage"], { fx: { stream: 0.5 }, desc: "Outposts send 50% more." }),
+      deep_work: t(5, "Deeper study: work", 6e4, ["sparkage"], { again: 1, fx: { prod: 0.03 }, desc: "All work +3%. Can be studied again and again." }),
+      deep_know: t(5, "Deeper study: knowledge", 6e4, ["sparkage"], { again: 1, fx: { know: 0.05 }, desc: "Knowledge +5%. Can be studied again and again." }),
+      deep_carry: t(5, "Deeper study: carrying", 6e4, ["sparkage"], { again: 1, fx: { carry: 0.08 }, desc: "Carriers bring 8% more. Can be studied again and again." }),
+      deep_tax: t(5, "Deeper study: coin", 6e4, ["sparkage"], { again: 1, fx: { tax: 0.05 }, desc: "Taxes +5%. Can be studied again and again." }),
       starage: t(5, "Age of Stars", 3e5, ["skylantern"], { age: 6, pop: 400, won: 1, unlock: ["stardock"], desc: "Moonrise: follow the lantern up. Release the Skylantern first." }),
       starforging: t(6, "Star forging", 25e4, ["starage"], { unlock: ["starforge"] }),
       sunlamps: t(6, "Sun lamps", 4e5, ["starforging"], { unlock: ["sunlamp"] }),
@@ -4885,9 +4889,9 @@ var init_folk = __esm({
           fk_common: { name: "Common house", cat: "town", w: 2, h: 2, cost: { planks: 18, stone: 14, pottery: 4 }, time: 14, workers: 2, cycle: 20, in: { apples: 2, honey: 1 }, aura: { r: 9, happy: 7, active: 1 }, desc: "Baked apples and honey by the fire. Homes within nine tiles are happier while it runs, and one more household can bring you a wish." }
         },
         techs: {
-          fk_bees: { era: 1, name: "Beekeeping", cost: 170, req: ["clayage"], unlock: ["fk_hives"] },
-          fk_orchards: { era: 1, name: "Orchards", cost: 180, req: ["farming"], unlock: ["fk_orchard"] },
-          fk_common: { era: 1, name: "Common house", cost: 340, req: ["fk_bees", "fk_orchards", "carpentry", "pottery"], unlock: ["fk_common"] }
+          fk_bees: { era: 1, name: "Beekeeping", cost: 110, req: ["clayage"], unlock: ["fk_hives"] },
+          fk_orchards: { era: 1, name: "Orchards", cost: 120, req: ["farming"], unlock: ["fk_orchard"] },
+          fk_common: { era: 1, name: "Common house", cost: 220, req: ["fk_bees", "fk_orchards", "carpentry", "pottery"], unlock: ["fk_common"] }
         },
         goals: [
           { id: "fk_wish", text: "Grant a household’s wish", hint: "Look for a speech bubble over a home and click it.", give: { coins: 20 }, test: (g2) => [Math.min(1, g2.x.folk.granted), 1], when: (g2) => g2.x.folk.open.length > 0 || g2.x.folk.granted > 0 },
@@ -5098,7 +5102,7 @@ var init_street = __esm({
         buildings,
         techs: {
           st_garden: { era: 0, name: "Tidy corners", cost: 40, req: ["paths"], unlock: ["st_flowers", "st_bench", "st_sign", "st_hedge"], desc: "Decorations: flower beds, benches, signposts and hedges." },
-          st_craft: { era: 1, name: "Street crafts", cost: 200, req: ["st_garden", "pottery"], unlock: ["st_lamp", "st_pots", "st_pond", "st_flags"], desc: "Decorations: lamps, painted pots, ponds and bunting." },
+          st_craft: { era: 1, name: "Street crafts", cost: 130, req: ["st_garden", "pottery"], unlock: ["st_lamp", "st_pots", "st_pond", "st_flags"], desc: "Decorations: lamps, painted pots, ponds and bunting." },
           st_square: { era: 2, name: "Town squares", cost: 1100, req: ["st_craft", "brickmaking"], unlock: ["st_statue", "st_fountain"], desc: "Decorations: statues and fountains." },
           st_modern: { era: 4, name: "Bright streets", cost: 14e3, req: ["st_square", "glass"], unlock: ["st_clock"], desc: "Decoration: the clock tower." },
           st_electric: { era: 5, name: "Glowglobes", cost: 5e4, req: ["st_modern", "sparkage"], unlock: ["st_glow"], desc: "Decoration: soft electric light." }
@@ -5159,7 +5163,7 @@ function skBegin(g2, st) {
   st.seen[id] = (st.seen[id] || 0) + 1;
   st.next = null;
   g2.computeMods();
-  g2.say(`${W2.say}${fresh ? " First time you have seen it." : ""}`, W2.bad && !st.now.ready ? "bad" : "good");
+  g2.say(`${W2.say}${fresh ? " First time you have seen it." : ""}`, "season");
   if (fresh) g2.learn(Math.max(10, g2.kpRate));
 }
 function skEnd(g2, st) {
@@ -5288,7 +5292,7 @@ var init_skies = __esm({
           sk_mast: { name: "Lightning mast", cat: "town", w: 1, h: 1, cost: { steel: 8, wire: 6 }, time: 12, unique: true, desc: "Every bolt strikes here and nowhere else, and each one teaches your scholars something." }
         },
         techs: {
-          sk_vanes: { era: 1, name: "Weather lore", cost: 150, req: ["clayage"], unlock: ["sk_vane", "sk_cistern"], desc: "Skies: see weather coming, and keep the rain." },
+          sk_vanes: { era: 1, name: "Weather lore", cost: 100, req: ["clayage"], unlock: ["sk_vane", "sk_cistern"], desc: "Skies: see weather coming, and keep the rain." },
           sk_bells: { era: 2, name: "Fire watch", cost: 1200, req: ["smelting", "sk_vanes"], unlock: ["sk_bell"] },
           sk_masts: { era: 5, name: "Lightning masts", cost: 6e4, req: ["sparkage", "sk_bells"], unlock: ["sk_mast"] }
         },
@@ -5342,7 +5346,7 @@ var init_skies = __esm({
         if (st.star && --st.star.left <= 0) st.star = null;
         if (st.now) {
           if (st.now.id === "storm" && --st.now.bolt <= 0) {
-            st.now.bolt = 22 + g2.rand() * 14;
+            st.now.bolt = 34 + g2.rand() * 20;
             skBolt(g2, st);
           }
           if (st.now.id === "stars" && !st.star && st.now.left % 24 === 5) skStar(g2, st);
@@ -5356,7 +5360,7 @@ var init_skies = __esm({
           return;
         }
         if (!st.next) {
-          if ((g2.pop || 0) >= 14) skAhead(g2, st);
+          if ((g2.pop || 0) >= 14 && (g2.era || g2.time > 500)) skAhead(g2, st);
         } else if (g2.time >= st.next.at) {
           // the season may have turned since it was forecast
           if (!SK[st.next.id].odds[g2.season()]) st.next = { ...st.next, id: skPick(g2, st), ready: 0 };
@@ -5585,7 +5589,7 @@ var init_digs = __esm({
           dg_museum: { name: "Museum", cat: "town", w: 3, h: 2, cost: { bricks: 24, planks: 20, stone: 24 }, time: 20, workers: 2, unique: true, aura: { r: 10, happy: 6 }, desc: "Puts finished sets on show, which is when they start to help the city. Visitors leave coins: more for every different piece." }
         },
         techs: {
-          dg_digging: { era: 1, name: "Digging", cost: 200, req: ["clayage"], unlock: ["dg_camp"], desc: "Old Ground: find out what the mounds are hiding." },
+          dg_digging: { era: 1, name: "Digging", cost: 130, req: ["clayage"], unlock: ["dg_camp"], desc: "Old Ground: find out what the mounds are hiding." },
           dg_museums: { era: 2, name: "Museums", cost: 1300, req: ["dg_digging", "brickmaking"], unlock: ["dg_museum"] }
         },
         goals: [
@@ -5829,6 +5833,7 @@ var init_sim = __esm({
         this.undoStack = [];
         this.plans = [];
         this.hist = [];
+        this.deep = {};
         this.x = {};
         for (const e of this.exts()) this.x[e.id] = e.init?.(this, o) || {};
         this.computeMods();
@@ -5887,6 +5892,7 @@ var init_sim = __esm({
           if (fx) for (const k in fx) m[k] += fx[k] * n;
         };
         for (const k in this.done) if (!this.off[TECHS3[k]?.ext]) add(TECHS3[k]?.fx);
+        for (const k in this.deep || {}) add(TECHS3[k]?.fx, this.deep[k]);
         for (const k of this.edicts) add(EDICTS[k].fx);
         for (const k in this.legacy.perks) add(PERKS[k]?.fx, this.legacy.perks[k]);
         for (const k of this.relics) add(RELICS[k]?.fx);
@@ -7047,11 +7053,23 @@ var init_sim = __esm({
         this.rp += n;
         this.finishResearch();
       }
+      techCost(id) {
+        return TECHS3[id].again ? Math.round(TECHS3[id].cost * Math.pow(1.45, this.deep?.[id] || 0) / 1e3) * 1e3 : TECHS3[id].cost;
+      }
       finishResearch() {
         const t2 = TECHS3[this.research];
-        if (!t2 || this.rp < t2.cost) return;
+        if (!t2 || this.rp < this.techCost(this.research)) return;
         const id = this.research;
-        this.rp -= t2.cost;
+        this.rp -= this.techCost(id);
+        if (t2.again) {
+          this.deep[id] = (this.deep[id] || 0) + 1;
+          this.research = null;
+          this.computeMods();
+          this.say(`${t2.name}, level ${this.deep[id]}.`, "good");
+          this.emit("tech", id);
+          this.nextResearch();
+          return;
+        }
         this.done[id] = 1;
         this.research = null;
         this.unlockCache = null;
@@ -7106,7 +7124,9 @@ var init_sim = __esm({
           return;
         }
         let best2 = null;
-        for (const id in TECHS3) if (this.techState(id) === "open" && (!best2 || TECHS3[id].cost < TECHS3[best2].cost)) best2 = id;
+        // deeper study only once there is nothing new left to learn
+        const price = (id) => this.techCost(id) + (TECHS3[id].again ? 1e12 : 0);
+        for (const id in TECHS3) if (this.techState(id) === "open" && (!best2 || price(id) < price(best2))) best2 = id;
         if (best2) this.setResearch(best2);
       }
       slots() {
@@ -7434,7 +7454,7 @@ var init_sim = __esm({
       }
       embersNow() {
         if (this.era < 3) return 0;
-        return Math.floor(this.era * 1.5 + Math.sqrt(this.peakPop) / 3 + (this.won ? 8 : 0) + (this.ended ? 15 : 0) + this.voyageCount / 3);
+        return Math.floor(this.era * 1.5 + Math.sqrt(this.peakPop) / 3 + (this.won ? 8 : 0) + (this.ended ? 15 : 0) + this.voyageCount / 3 + Object.values(this.deep || {}).reduce((a, n) => a + n, 0) / 4);
       }
       nextLegacy() {
         const e = this.embersNow();
@@ -7585,7 +7605,7 @@ var init_sim = __esm({
       /* ---------- saving ---------- */
       toJSON() {
         const o = {};
-        for (const k of ["v", "seed", "land", "name", "legacy", "time", "era", "coins", "nextId", "won", "ended", "done", "research", "rp", "queue", "kpTotal", "kpRate", "edicts", "orders", "prices", "tradeEarned", "contracts", "contractAt", "goalsDone", "edictEver", "specEver", "made", "hungry", "wintersOk", "eventAt", "buffs", "log", "peakPop", "relics", "relicPick", "voyages", "sites", "voyageCount", "keepers", "keeperAt", "options", "immig", "edits", "rates", "pop", "happy", "off", "x", "plans", "hist"]) o[k] = this[k];
+        for (const k of ["v", "seed", "land", "name", "legacy", "time", "era", "coins", "nextId", "won", "ended", "done", "research", "rp", "queue", "kpTotal", "kpRate", "edicts", "orders", "prices", "tradeEarned", "contracts", "contractAt", "goalsDone", "edictEver", "specEver", "made", "hungry", "wintersOk", "eventAt", "buffs", "log", "peakPop", "relics", "relicPick", "voyages", "sites", "voyageCount", "keepers", "keeperAt", "options", "immig", "edits", "rates", "pop", "happy", "off", "x", "plans", "hist", "deep"]) o[k] = this[k];
         if (this.xOff) o.x = { ...this.xOff, ...this.x };
         const r = [];
         for (let i = 0; i < this.road.length; i++) if (this.road[i]) r.push(i, this.road[i]);
@@ -7611,6 +7631,7 @@ var init_sim = __esm({
         g2.log ||= [];
         g2.plans ||= [];
         g2.hist ||= [];
+        g2.deep ||= {};
         g2.plans = g2.plans.filter((q) => q.id || BUILDINGS3[q.type]);
         g2.unlockCache = null;
         g2.computeMods();
@@ -14611,7 +14632,7 @@ function sprite(type, w, h, v = 0, stage = 0, winter = false) {
   let s2 = cache7.get(k);
   if (!s2) {
     const def = spriteOf(type);
-    s2 = bake(def, w, h, { v, stage, winter }, winter && def.snow !== false && type !== "hearth" ? snowy : null);
+    s2 = bake(def, w, h, { v, stage, winter }, type === "hearth" ? stage ? (p) => dye(p, stage) : null : winter && def.snow !== false ? snowy : null);
     cache7.set(k, s2);
   }
   return s2;
@@ -15228,7 +15249,7 @@ var View = class {
     return BUILDINGS4[b.type].house ? Math.floor(hash(b.x, b.y, 9) * 3) : 0;
   }
   spr(b, win = this.season === 3) {
-    const v = this.variant(b), st = b.stage || 0;
+    const v = this.variant(b), st = b.type === "hearth" ? this.opts.flame || 0 : b.stage || 0;
     if (win) {
       const k = keyOf(b.type, b.w, b.h, v, st, true), s2 = cache7.get(k);
       if (s2) return s2;
@@ -16050,7 +16071,7 @@ var UI = class {
   }
   left() {
     const g2 = this.g, t2 = g2.research && TECHS4[g2.research], adv = g2.advice(), goals2 = g2.goals();
-    const r = g2.kpTotal > 0 || g2.research ? `<div class="slate rs" data-a="open" data-v="research" role="button" tabindex="0" aria-label="Open research"><h3>${t2 ? esc(t2.name) : "Nothing being studied"}</h3>${t2 ? `${bar(g2.rp / t2.cost, "s")}<small class="mute">${num2(g2.rp)} of ${num2(t2.cost)}${g2.kpRate > 1 ? `, about ${span((t2.cost - g2.rp) / g2.kpRate * 60)}` : ""}</small>` : `<small class="mute">${esc((() => {
+    const r = g2.kpTotal > 0 || g2.research ? `<div class="slate rs" data-a="open" data-v="research" role="button" tabindex="0" aria-label="Open research"><h3>${t2 ? esc(t2.name) : "Nothing being studied"}</h3>${t2 ? `${bar(g2.rp / g2.techCost(g2.research), "s")}<small class="mute">${num2(g2.rp)} of ${num2(g2.techCost(g2.research))}${g2.kpRate > 1 ? `, about ${span((g2.techCost(g2.research) - g2.rp) / g2.kpRate * 60)}` : ""}</small>` : `<small class="mute">${esc((() => {
       const w = Object.keys(TECHS4).find((k) => g2.techState(k) === "pop");
       return w ? `${TECHS4[w].name} needs ${TECHS4[w].pop} people.` : "Choose what to learn next.";
     })())}</small>`}</div>` : "";
@@ -16138,6 +16159,10 @@ var UI = class {
   later(a, b) {
     const on2 = this.g.plans.some((q) => q.id === b.id);
     return btn(a, b.id, on2 ? "Planned. Tap to cancel" : "Do it when the materials are in", "wideb" + (on2 ? " on" : ""));
+  }
+  m_deeds() {
+    const n = deeds.count(), cur = this.app.opts.flame || 0;
+    return this.book("Deeds", `<p class="mute">Kept for every city on this device. They unlock colours for the hearth fire.</p><div class="row" style="flex-wrap:wrap;margin:10px 0 16px">${FLAMES.map(([l, r, need], i) => `<button data-a="flame" data-v="${i}" class="${cur === i ? "on" : ""}" ${n < need ? "disabled" : ""}><i class="swatch" style="background:${css((r ? C[r] : C.fire)[3])}"></i>${n < need ? `${need} deeds` : l}</button>`).join("")}</div><div class="cards">${DEEDS.map(([id, name, what]) => `<div class="card" ${deeds.done[id] ? "" : 'style="opacity:.6"'}><b>${deeds.done[id] ? '<span class="warn">★</span> ' : ""}${esc(name)}</b><span class="mute">${esc(what)}</span></div>`).join("")}</div>`, { side: `<span class="mute">${n} of ${DEEDS.length}</span>` });
   }
   m_plans() {
     const g2 = this.g;
@@ -16254,7 +16279,7 @@ var UI = class {
       if (i > g2.era + 1) return "";
       return `<div class="era" data-era="${i}"><h3>${e.name}</h3>${Object.keys(TECHS4).filter((k) => TECHS4[k].era === i && !(TECHS4[k].ext && g2.off[TECHS4[k].ext])).map((k) => {
         const t2 = TECHS4[k], s2 = g2.techState(k), q = g2.queue.indexOf(k), now = g2.research === k;
-        return `<button class="tech${this.pulsing(k)} ${s2 === "pop" || s2 === "won" ? "locked" : s2} ${now ? "now" : ""} ${hov.includes(k) ? "req" : ""}" data-a="study" data-v="${k}" data-tech="${k}">${t2.unlock ? `<span class="ic">${t2.unlock.map((u) => this.bi(u)).join("")}</span>` : ""}<b>${esc(t2.name)}</b><small>${esc(what(t2))}</small>${s2 === "done" ? "" : `<small>${now ? `${num2(g2.rp)} of ` : ""}${num2(t2.cost)} ${s2 === "pop" ? `<span class="warn">needs ${t2.pop} people (best ${g2.peakPop})</span>` : s2 === "won" ? '<span class="warn">release the Skylantern first</span>' : ""}${q >= 0 ? `<span class="q">queued ${q + 1}</span>` : ""}</small>`}${now ? bar(g2.rp / t2.cost, "s") : ""}</button>`;
+        return `<button class="tech${this.pulsing(k)} ${s2 === "pop" || s2 === "won" ? "locked" : s2} ${now ? "now" : ""} ${hov.includes(k) ? "req" : ""}" data-a="study" data-v="${k}" data-tech="${k}">${t2.unlock ? `<span class="ic">${t2.unlock.map((u) => this.bi(u)).join("")}</span>` : ""}<b>${esc(t2.name)}</b><small>${esc(what(t2))}</small>${s2 === "done" ? "" : `<small>${t2.again && g2.deep[k] ? `level ${g2.deep[k]}, next ` : ""}${now ? `${num2(g2.rp)} of ` : ""}${num2(g2.techCost(k))} ${s2 === "pop" ? `<span class="warn">needs ${t2.pop} people (best ${g2.peakPop})</span>` : s2 === "won" ? '<span class="warn">release the Skylantern first</span>' : ""}${q >= 0 ? `<span class="q">queued ${q + 1}</span>` : ""}</small>`}${now ? bar(g2.rp / g2.techCost(k), "s") : ""}</button>`;
       }).join("")}</div>`;
     }).join("");
     return this.book("Research", `<div class="tree">${cols}</div>`, { side: `<span class="mute">${this.spark()} ${num2(g2.kpRate)} a minute. ${this.app.touch ? "Tap" : "Click"} anything to study it; what it needs is queued first.</span><span class="row">${(() => {
@@ -16333,7 +16358,7 @@ var UI = class {
   }
   m_menu() {
     const o = this.app.opts, tg = (k, l) => `<label for="o-${k}">${l}</label><input type="checkbox" id="o-${k}" data-c="opt" data-v="${k}" ${o[k] ? "checked" : ""}>`;
-    return this.book("Menu", `<div class="two"><div class="menu"><h3>Cities</h3>${window.desk ? "" : `<p class="mute">${store.state || window.kmOffline || "Saved on this device only"}</p>`}${this.app.slots.map((s2) => `<div class="slot"><div class="grow"><b>${s2.meta ? esc(s2.meta.name) : "Empty"}</b><br><span class="mute">${s2.meta ? `${ERAS[s2.meta.era].name}, ${s2.meta.pop} people` : ""}</span></div>${s2.id === this.app.slot ? '<span class="good">playing</span>' : btn("slot", s2.id, s2.meta ? "Play" : "Start here")}</div>`).join("")}<div class="row" style="flex-wrap:wrap">${btn("open", "new", "New city in this slot")}${btn("export", "", "Export save")}${btn("import", "", "Import save")}${window.desk ? btn("saves", "", "Open saves folder") : ""}</div>${btn("open", "cityidle", "Bring in a City Idle save")}${window.kmUpdate ? btn("reload", "", "New version ready: reload now", "go") : ""}${this.app.spare() ? btn("unspare", "", `Bring back ${esc(this.app.spare().name)}, replaced earlier`) : ""}</div>
+    return this.book("Menu", `<div class="two"><div class="menu"><h3>Cities</h3>${window.desk ? "" : `<p class="mute">${store.state || window.kmOffline || "Saved on this device only"}</p>`}${this.app.slots.map((s2) => `<div class="slot"><div class="grow"><b>${s2.meta ? esc(s2.meta.name) : "Empty"}</b><br><span class="mute">${s2.meta ? `${ERAS[s2.meta.era].name}, ${s2.meta.pop} people` : ""}</span></div>${s2.id === this.app.slot ? '<span class="good">playing</span>' : btn("slot", s2.id, s2.meta ? "Play" : "Start here")}</div>`).join("")}<div class="row" style="flex-wrap:wrap">${btn("open", "new", "New city in this slot")}${btn("export", "", "Export save")}${btn("import", "", "Import save")}${window.desk ? btn("saves", "", "Open saves folder") : ""}</div>${btn("open", "cityidle", "Bring in a City Idle save")}${btn("open", "deeds", `Deeds and hearth colours (${deeds.count()} of ${DEEDS.length})`)}${window.kmUpdate ? btn("reload", "", "New version ready: reload now", "go") : ""}${this.app.spare() ? btn("unspare", "", `Bring back ${esc(this.app.spare().name)}, replaced earlier`) : ""}</div>
 <div><h3>Settings</h3><div class="set" style="margin:8px 0 14px"><label for="v1">Music</label><input type="range" id="v1" min="0" max="1" step=".05" value="${o.music}" data-c="vol" data-v="music"><label for="v2">Effects</label><input type="range" id="v2" min="0" max="1" step=".05" value="${o.sfx}" data-c="vol" data-v="sfx">${tg("cycle", "Day and night")}${tg("weather", "Rain and snow")}${tg("events", "Visitors and events")}${tg("autoResearch", "Pick the next study when the queue is empty")}${tg("shadows", "Shadows")}</div>
 ${this.app.touch ? `<h3>Controls</h3><div class="fx mute" style="margin-top:6px"><span>Move the map</span><span>one finger</span><span>Zoom</span><span>pinch</span><span>Place a building</span><span>drag anywhere, then Place</span><span>Draw paths</span><span>one finger draws, two move</span><span>What a number means</span><span>tap it</span></div>` : `<h3>Keys</h3><div class="fx mute" style="margin-top:6px"><span>Move the camera</span><span>WASD or drag</span><span>Pause, speeds</span><span>Space, 1 to 4</span><span>Copy, move, remove</span><span>Z, M, X</span><span>Upgrade the selected building</span><span>U</span><span>Place several</span><span>hold Shift, or drag</span><span>Undo</span><span>Ctrl+Z</span><span>Turn a building while placing</span><span>F</span><span>Full screen</span><span>F11</span></div>`}</div></div>`);
   }
@@ -16462,6 +16487,92 @@ function play(k) {
     n(494, 0.16, 0.9, 0.13);
   } }[k] || (() => {
   }))();
+}
+
+// ../kindlemark-site-full/src/deeds.js
+// things worth remembering, kept across every city on this device
+var FLAMES = [["Ember", null, 0], ["Ice", "ice", 5], ["Sea", "teal", 10], ["Blossom", "pink", 16], ["Moon", "snow", 22], ["Gold", "gold", 30]];
+var dN = (g2, f) => g2.buildings.filter((b) => b.build <= 0 && f(b)).length;
+var DEEDS = [
+  ["p50", "A proper village", "50 people in one city", (g2) => g2.pop >= 50],
+  ["p200", "Nobody knows everybody", "200 people in one city", (g2) => g2.pop >= 200],
+  ["p500", "Lights to the horizon", "500 people in one city", (g2) => g2.pop >= 500],
+  ["p1000", "A thousand suppers", "1,000 people in one city", (g2) => g2.pop >= 1e3],
+  ["happy", "Whistling in the street", "95% happiness with 80 people", (g2) => g2.pop >= 80 && g2.happy >= 95],
+  ["winter", "Three full larders", "Come through 3 winters with nobody hungry", (g2) => g2.wintersOk >= 3],
+  ["e2", "Bronze", "Reach the Age of Bronze", (g2) => g2.era >= 2],
+  ["e3", "Iron", "Reach the Age of Iron", (g2) => g2.era >= 3],
+  ["e4", "Steam", "Reach the Age of Steam", (g2) => g2.era >= 4],
+  ["e5", "Sparks", "Reach the Age of Sparks", (g2) => g2.era >= 5],
+  ["e6", "Stars", "Reach the Age of Stars", (g2) => g2.era >= 6],
+  ["lantern", "Look up", "Release the Skylantern", (g2) => g2.won],
+  ["moon", "Very far from home", "Light the Second Hearth", (g2) => g2.ended],
+  ["rich", "A heavy chest", "Hold 20,000 coins", (g2) => g2.coins >= 2e4],
+  ["trade", "Good with numbers", "Earn 10,000 coins from trade", (g2) => g2.tradeEarned >= 1e4],
+  ["road", "All roads", "Lay 200 tiles of path", (g2) => g2.road.reduce((a, r) => a + (r ? 1 : 0), 0) >= 200],
+  ["lvl", "Nothing left to polish", "Raise a building to level 8", (g2) => g2.buildings.some((b) => b.lvl >= 8)],
+  ["keep", "Master of the trade", "A Keeper at rank 5", (g2) => Object.values(g2.keepers).some((k) => k.lvl >= 5)],
+  ["sail", "Salt in the ropes", "Finish 6 voyages", (g2) => g2.voyageCount >= 6],
+  ["wish", "Good neighbour", "Grant 10 wishes", (g2) => g2.x.folk?.granted >= 10],
+  ["story", "And then what happened?", "See a family’s story to its end", (g2) => g2.x.folk && fkEnded(g2.x.folk).length > 0],
+  ["stories", "Everybody’s friend", "Finish all eight family stories", (g2) => g2.x.folk && fkEnded(g2.x.folk).length >= 8],
+  ["star", "Star pockets", "Catch 5 fallen stars", (g2) => g2.x.skies?.stars >= 5],
+  ["sky", "Weather eye", "See all nine kinds of weather", (g2) => g2.x.skies && Object.keys(g2.x.skies.seen).length >= 9],
+  ["fire", "Bucket and nerve", "Put out 5 fires", (g2) => g2.x.skies?.doused >= 5],
+  ["set", "Four of a kind", "Complete a set of old finds", (g2) => g2.x.digs && Object.keys(DG_SETS).some((k) => dgWhole(g2.x.digs, k))],
+  ["museum", "Nothing left in the ground", "Find all 24 old things", (g2) => g2.x.digs && Object.keys(g2.x.digs.found).length >= 24],
+  ["pretty", "Worth the detour", "12 homes on pretty streets", (g2) => dN(g2, (b) => b.st_ >= 4) >= 12],
+  ["deep", "The bottom", "Dig the Deep 30 layers down", (g2) => g2.x.deep?.depth >= 30],
+  ["works", "Built to last", "Finish 4 great works", (g2) => dN(g2, (b) => b.type.startsWith("gw_") && (b.stage || 0) >= BUILDINGS[b.type].stages.length) >= 4],
+  ["gold", "Against the clock", "Win a gold medal in a trial", (g2) => Object.values(record().m).includes(3)],
+  ["again", "Carry the ember", "Found a second city", (g2) => g2.legacy.cities >= 1],
+  ["deepstudy", "Always one more question", "Reach 10 levels of deeper study", (g2) => Object.values(g2.deep || {}).reduce((a, n) => a + n, 0) >= 10]
+];
+var deeds = {
+  done: (() => {
+    try {
+      return JSON.parse(localStorage.getItem("km-deeds") || "{}");
+    } catch {
+      return {};
+    }
+  })(),
+  count() {
+    return DEEDS.filter((d) => this.done[d[0]]).length;
+  },
+  // looked at every few seconds, never in a demo or while catching up
+  check(app2) {
+    const g2 = app2.g;
+    if (g2.quiet || !g2.buildings.length || new URLSearchParams(location.search).has("demo")) return;
+    const was = this.count();
+    for (const [id, name, , f] of DEEDS) if (!this.done[id]) {
+      let ok = false;
+      try {
+        ok = f(g2);
+      } catch {
+      }
+      if (!ok) continue;
+      this.done[id] = Date.now();
+      app2.ui.toast(`Deed: ${name}`, "great");
+      play("goal");
+    }
+    const now = this.count();
+    if (now === was) return;
+    try {
+      localStorage.setItem("km-deeds", JSON.stringify(this.done));
+    } catch {
+    }
+    const f2 = FLAMES.find((q) => q[2] > was && q[2] <= now);
+    if (f2) app2.ui.toast(`New hearth colour: ${f2[0]}. Choose it under Menu, Deeds.`, "good");
+  }
+};
+// repaint a flame in another ramp, light for light
+function dye(p, i) {
+  const r = C[FLAMES[i]?.[1]];
+  if (!r) return;
+  for (const d of [p.d, p.g, p.gd]) if (d) for (let k = 0; k < d.length; k++) {
+    const n = C.fire.indexOf(d[k]);
+    if (n >= 0) d[k] = r[n];
+  }
 }
 
 // ../kindlemark-site-full/src/touch.js
@@ -17024,6 +17135,7 @@ var App = class {
       }, 250);
       setInterval(() => this.save(), 2e4);
       setInterval(() => this.ui.render(), 250);
+      setInterval(() => deeds.check(this), 4e3);
       this.input();
     }
   }
@@ -17734,6 +17846,7 @@ var App = class {
     this.view.opts.cycle = o.cycle;
     this.view.opts.weather = o.weather;
     this.view.opts.shadows = o.shadows;
+    this.view.opts.flame = o.flame || 0;
     Object.assign(this.g.options, { events: o.events, autoResearch: o.autoResearch });
   }
   async cityIdle(how) {
@@ -18008,6 +18121,11 @@ var App = class {
       }
       case "aim":
         return this.aim(GOALS.find((q) => q.id === v));
+      case "flame":
+        this.opts.flame = +v;
+        this.applyOpts();
+        play("click");
+        return ui.paintModal();
       case "unqueue":
         g2.queue = [];
         return ui.paintModal();

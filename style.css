@@ -161,3 +161,5 @@ table{border-collapse:collapse;width:100%}td,th{padding:5px 9px;text-align:right
 button.dg{background:#7d5530;box-shadow:inset 3px 3px 0 #a47742,inset -3px -3px 0 #5a3a22}button.dg:hover:not(:disabled){background:#96693d}button.dg.hard{background:#8c8a86;box-shadow:inset 3px 3px 0 #b3aea2,inset -3px -3px 0 #66666b}button.dg.hard:hover:not(:disabled){background:#a19e97}
 .dg.open{background:#3a2418;color:#e2c48a}.dg.bit{background-color:#5a3a22;background-repeat:no-repeat}.dg.bit:not(.got){box-shadow:inset 0 0 0 2px #c98a24}.dg.got{box-shadow:inset 0 0 0 2px var(--ember)}
 .finds{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center}.finds img,.finds i{width:44px;height:44px;margin:0 auto;display:block}.finds i{display:grid;place-items:center;background:var(--ink);border-radius:6px;color:var(--line);font-style:normal;font-size:19px}.finds small{font-size:11px;line-height:1.15;display:block;color:var(--mute)}
+
+.swatch{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:7px;vertical-align:-2px;border:1px solid var(--ink)}
