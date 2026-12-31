@@ -4129,7 +4129,7 @@ var init_trials = __esm({
     ({ MAP: N3, T: T4, BUILDINGS: B2, TECHS: TECHS2, FOODS: FOODS2 } = data_exports);
     EMBERS = [0, 1, 1, 2];
     MEDAL = ["No medal", "Bronze", "Silver", "Gold"];
-    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street"];
+    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street", "skies"];
     GATHER = ["forager", "fishery", "farm", "woodcutter", "forester", "quarry", "claypit", "coppermine", "tinmine", "ironmine", "coalmine"];
     TWISTS = {
       winters: { say: "Three winters a year: spring, then winter, winter, winter." },
@@ -5129,6 +5129,319 @@ var init_street = __esm({
   }
 });
 
+// ../kindlemark-site-full/src/ext/skies.js
+function skPick(g2, st) {
+  const s2 = g2.season(), pool = [];
+  for (const id in SK) {
+    let w = SK[id].odds[s2];
+    if (st.last === id) w *= 0.25;
+    if (!st.seen[id]) w *= 1.6;
+    if (w > 0) pool.push([id, w]);
+  }
+  let r = g2.rand() * pool.reduce((a, q) => a + q[1], 0);
+  for (const [id, w] of pool) if ((r -= w) <= 0) return id;
+  return pool[0][0];
+}
+function skHas(g2, type) {
+  return g2.buildings.some((b) => b.type === type && b.build <= 0);
+}
+// is the bad half of this weather dealt with?
+function skCalm(g2, id, ready) {
+  if (ready) return true;
+  if (id === "fog") return g2.buildings.filter((b) => b.type === "st_lamp" || b.type === "st_glow").length >= 4;
+  if (id === "heat") return g2.buildings.some((b) => b.type === "sk_cistern" && (b.s.water || 0) >= 20);
+  return false;
+}
+function skBegin(g2, st) {
+  const id = st.next.id, W2 = SK[id], fresh = !st.seen[id];
+  st.now = { id, left: W2.last, T: W2.last, ready: st.next.ready ? 1 : 0, bolt: 14 };
+  st.last = id;
+  st.seen[id] = (st.seen[id] || 0) + 1;
+  st.next = null;
+  g2.computeMods();
+  g2.say(`${W2.say}${fresh ? " First time you have seen it." : ""}`, W2.bad && !st.now.ready ? "bad" : "good");
+  if (fresh) g2.learn(Math.max(10, g2.kpRate));
+}
+function skEnd(g2, st) {
+  const was = st.now.id;
+  st.now = null;
+  if ((was === "rain" || was === "storm") && g2.rand() < 0.35) st.now = { id: "bow", left: SK.bow.last, T: SK.bow.last, ready: 0, bolt: 0 };
+  if (st.now) {
+    st.seen.bow = (st.seen.bow || 0) + 1;
+    g2.say(SK.bow.say, "good");
+  }
+  skAhead(g2, st);
+  g2.computeMods();
+}
+function skAhead(g2, st) {
+  st.next = { id: skPick(g2, st), at: g2.time + 150 + g2.rand() * 170, ready: 0 };
+}
+function skBolt(g2, st) {
+  const mast = g2.buildings.find((b) => b.type === "sk_mast" && b.build <= 0);
+  if (mast) {
+    st.flash = { x: mast.x + 0.5, y: mast.y + 0.3, t: g2.time };
+    st.caught++;
+    g2.learn(Math.max(30, g2.kpRate * 0.35));
+    g2.say("Lightning, straight down the mast. The scholars are delighted.", "good", mast.id);
+    return;
+  }
+  const l = g2.buildings.filter((b) => b.build <= 0 && b.type !== "hearth" && !b.type.startsWith("gw_") && BUILDINGS[b.type].cycle && !st.fires.some((f) => f.id === b.id));
+  if (!l.length || st.now.ready && g2.rand() < 0.6) return;
+  const b = l[g2.rand() * l.length | 0], [x, y] = g2.center(b);
+  st.flash = { x, y, t: g2.time };
+  st.fires.push({ id: b.id, left: 80, bell: 0 });
+  g2.say(`Lightning! The ${BUILDINGS[b.type].name.toLowerCase()} is burning. Touch the flame to put it out.`, "bad", b.id);
+}
+function skDouse(g2, st, id, how) {
+  const i = st.fires.findIndex((f) => f.id === +id);
+  if (i < 0) return "That fire is out.";
+  if (!how && !g2.pay({ water: 6 })) return "You need 6 water to put it out.";
+  st.fires.splice(i, 1);
+  st.doused++;
+  const b = g2.byId.get(+id);
+  if (b) g2.rate(b);
+  g2.say(how ? "The fire bell brought people running. It is out." : "Out. A bit singed, nothing worse.", "good", +id);
+  return null;
+}
+function skStar(g2, st) {
+  const h = g2.buildings.find((b) => b.type === "hearth");
+  if (!h) return;
+  for (let i = 0; i < 60; i++) {
+    const a = g2.rand() * 6.283, r = 4 + g2.rand() * 9, x = Math.round(h.x + Math.cos(a) * r), y = Math.round(h.y + Math.sin(a) * r), k = y * MAP + x;
+    if (x < 2 || y < 2 || x > MAP - 3 || y > MAP - 3 || g2.occ[k] || ![T.GRASS, T.SAND, T.FERTILE].includes(g2.terrain[k])) continue;
+    st.star = { x, y, left: 75, born: g2.time };
+    g2.say("A star came down near town. Go and pick it up!", "good");
+    return;
+  }
+}
+function skCatch(g2, st) {
+  const e = g2.era + 1, r = g2.rand();
+  st.star = null;
+  st.stars++;
+  if (st.stars % 5 === 0) {
+    g2.legacy.embers += 1;
+    g2.legacy.total += 1;
+    g2.say("This one is still burning. You put it with the embers: +1 ember.", "great");
+  } else if (r < 0.4) {
+    const c = Math.round(20 * Math.pow(e, 1.8));
+    g2.coins += c;
+    g2.say(`Star iron. A smith pays ${c} coins for it.`, "good");
+  } else if (r < 0.75) {
+    g2.learn(Math.max(20, g2.kpRate * 1.5));
+    g2.say("It is humming. The scholars will not stop talking about it.", "good");
+  } else {
+    g2.buff("Starlight", { happy: 10, prod: 0.1 }, 150);
+    g2.say("Everybody made a wish. +10 happiness and all work +10% for a while.", "good");
+  }
+}
+function skPrepare(g2, st) {
+  const q = st.next, W2 = q && SK[q.id];
+  if (!W2?.prep) return "There is nothing to get ready for.";
+  if (!skHas(g2, "sk_vane")) return "Build a weathercock to know what is coming.";
+  if (q.ready) return "Already done.";
+  const cost = skCost(g2, q.id);
+  if (!g2.pay(cost)) return "Not enough in store.";
+  q.ready = 1;
+  st.preps++;
+  g2.say(W2.prep.said, "good");
+  return null;
+}
+function skCost(g2, id) {
+  const o = {}, n = 1 + Math.min(8, (g2.pop || 0) / 45);
+  for (const k in SK[id].prep.cost) o[k] = Math.round(SK[id].prep.cost[k] * n);
+  return o;
+}
+function skFx(g2, n) {
+  const W2 = SK[n.id], out = [W2.good];
+  if (W2.bad && !skCalm(g2, n.id, n.ready)) out.push(W2.bad);
+  return out;
+}
+function skWords(fx) {
+  const nm = { farm: "farms", forage: "foragers", speed: "carriers", know: "knowledge", happy: "happiness", prod: "all work", warm: "winter firewood", fish: "fishing" };
+  return Object.keys(fx || {}).map((k) => `${nm[k]} ${fx[k] > 0 ? "+" : "−"}${k === "happy" ? Math.abs(fx[k]) : Math.round(Math.abs(fx[k]) * 100) + "%"}`).join(", ").replace(/^./, (c) => c.toUpperCase());
+}
+var SK, skies_default;
+var init_skies = __esm({
+  "../kindlemark-site-full/src/ext/skies.js"() {
+    init_data();
+    // odds: spring, summer, autumn, winter
+    SK = {
+      rain: { name: "Long rain", odds: [5, 2, 4, 0], last: 90, say: "Rain, the steady kind.", good: { farm: 0.3, forage: 0.15 }, bad: { speed: -0.15 }, prep: { name: "Lay planks over the mud", cost: { wood: 12 }, said: "Planks are down. Let it rain." } },
+      heat: { name: "Heatwave", odds: [0, 5, 1, 0], last: 90, say: "It is too hot to argue.", good: { fish: 0.25 }, bad: { farm: -0.25, happy: -7 }, prep: { name: "Fill every jar", cost: { water: 20 }, said: "Every jar is full and in the shade." }, note: "A cistern with 20 water in it does the same." },
+      storm: { name: "Thunderstorm", odds: [2, 3, 3, 0], last: 70, say: "Thunder over the hills. Watch for fires.", good: { farm: 0.15 }, bad: { prod: -0.1 }, prep: { name: "Tie everything down", cost: { wood: 15 }, said: "Shutters shut, ropes tight. Fires are less likely too." }, note: "Lightning can set a workplace alight. Touch the flame to put it out." },
+      fog: { name: "Thick fog", odds: [2, 0, 4, 2], last: 80, say: "Fog so thick you could lose a cow in it.", good: { know: 0.2 }, bad: { speed: -0.25 }, prep: { name: "Hang lanterns on the paths", cost: { wood: 10, honey: 1 }, said: "A light at every corner." }, note: "Four street lamps do the same." },
+      gale: { name: "Autumn gale", odds: [1, 0, 4, 2], last: 70, say: "Hold on to your hat.", good: { forage: 0.3 }, bad: { speed: -0.15, happy: -4 }, prep: { name: "Make kites of it", cost: { paper: 2, wood: 6 }, said: "Every child in town has a kite." } },
+      snow: { name: "Blizzard", odds: [0, 0, 0, 5], last: 90, say: "Snow, sideways.", good: { know: 0.1 }, bad: { warm: 0.6, speed: -0.2 }, prep: { name: "Share out the woodpile", cost: { wood: 25 }, said: "No house is short tonight." } },
+      aurora: { name: "Northern lights", odds: [0, 0, 1, 3], last: 80, say: "The sky has turned green. Everybody is outside.", good: { know: 0.35, happy: 8 } },
+      stars: { name: "Falling stars", odds: [1, 3, 1, 2], last: 70, say: "The stars are falling. Some come down close by.", good: { happy: 5 }, note: "Touch a fallen star to pick it up. Every fifth one is an ember." },
+      bow: { name: "Rainbow", odds: [0, 0, 0, 0], last: 50, say: "A rainbow, both ends of it.", good: { happy: 10 }, note: "Sometimes follows rain." }
+    };
+    skies_default = {
+      id: "skies",
+      name: "Skies",
+      blurb: "Weather that matters: storms to prepare for, fires to put out, falling stars to catch.",
+      content: {
+        buildings: {
+          sk_vane: { name: "Weathercock", cat: "town", w: 1, h: 1, cost: { wood: 10, clay: 6 }, time: 6, unique: true, desc: "Tells you what weather is coming and when, so you can get ready for it." },
+          sk_cistern: { name: "Cistern", cat: "food", w: 1, h: 1, cost: { stone: 16, clay: 10 }, time: 8, cycle: 14, out: { water: 3 }, desc: "Gathers rain with nobody minding it: slowly in dry weather, four times as fast in rain. While it holds 20 water, heatwaves do no harm." },
+          sk_bell: { name: "Fire bell", cat: "town", w: 1, h: 1, cost: { bronze: 6, planks: 8 }, time: 8, desc: "Puts out any fire within fourteen tiles by itself, in a few seconds." },
+          sk_mast: { name: "Lightning mast", cat: "town", w: 1, h: 1, cost: { steel: 8, wire: 6 }, time: 12, unique: true, desc: "Every bolt strikes here and nowhere else, and each one teaches your scholars something." }
+        },
+        techs: {
+          sk_vanes: { era: 1, name: "Weather lore", cost: 150, req: ["clayage"], unlock: ["sk_vane", "sk_cistern"], desc: "Skies: see weather coming, and keep the rain." },
+          sk_bells: { era: 2, name: "Fire watch", cost: 1200, req: ["smelting", "sk_vanes"], unlock: ["sk_bell"] },
+          sk_masts: { era: 5, name: "Lightning masts", cost: 6e4, req: ["sparkage", "sk_bells"], unlock: ["sk_mast"] }
+        },
+        goals: [
+          { id: "sk_ready", text: "Get ready for a storm, or any bad weather", hint: "Learn Weather lore and put up a weathercock. Then open the Sky book (Q).", give: { coins: 40 }, test: (g2) => [Math.min(1, g2.x.skies.preps), 1], when: (g2) => !!g2.done.sk_vanes },
+          { id: "sk_star", text: "Catch a fallen star", give: { coins: 40 }, test: (g2) => [Math.min(1, g2.x.skies.stars), 1], when: (g2) => !!g2.x.skies.seen.stars },
+          { id: "sk_all", text: "See every kind of weather", give: { coins: 400 }, test: (g2) => [Object.keys(g2.x.skies.seen).length, 9], when: (g2) => Object.keys(g2.x.skies.seen).length >= 4 },
+          { id: "sk_ten", text: "Catch 10 fallen stars", give: { coins: 600 }, test: (g2) => [g2.x.skies.stars, 10], when: (g2) => g2.x.skies.stars >= 3 }
+        ]
+      },
+      init: () => ({ now: null, next: null, last: null, seen: {}, fires: [], star: null, stars: 0, doused: 0, caught: 0, preps: 0, flash: null }),
+      loaded(g2, st) {
+        st.fires = st.fires.filter((f) => g2.byId.has(f.id));
+        st.flash = null;
+        if (st.now && !SK[st.now.id]) st.now = null;
+        if (st.next && !SK[st.next.id]) st.next = null;
+      },
+      on(g2, st, type, d) {
+        if (type === "remove") st.fires = st.fires.filter((f) => f.id !== d.id);
+      },
+      mods(g2, st, add) {
+        if (st.now) for (const fx of skFx(g2, st.now)) add(fx);
+      },
+      rate(g2, st, b, x) {
+        if (b.type === "sk_cistern") {
+          const n = st.now?.id;
+          x(n === "rain" || n === "storm" ? 2 : 0.5, n === "rain" || n === "storm" ? "It is raining" : "Dry weather");
+        }
+        if (st.fires.some((f) => f.id === b.id)) x(0.02, "On fire");
+      },
+      second(g2, st) {
+        if (g2.quiet || g2.still) {
+          if (g2.quiet && st.next) st.next.at++;
+          return;
+        }
+        for (const f of [...st.fires]) {
+          const b = g2.byId.get(f.id);
+          if (!b) {
+            st.fires.splice(st.fires.indexOf(f), 1);
+            continue;
+          }
+          const [x, y] = g2.center(b);
+          if (g2.buildings.some((o) => o.type === "sk_bell" && o.build <= 0 && Math.hypot(g2.center(o)[0] - x, g2.center(o)[1] - y) <= 14) && ++f.bell >= 5) skDouse(g2, st, f.id, 1);
+          else if (--f.left <= 0) {
+            st.fires.splice(st.fires.indexOf(f), 1);
+            b.build = 15;
+            g2.touch(false);
+            g2.say(`The ${BUILDINGS[b.type].name.toLowerCase()} burned until it stopped. It needs a little mending.`, "bad", b.id);
+          }
+        }
+        if (st.star && --st.star.left <= 0) st.star = null;
+        if (st.now) {
+          if (st.now.id === "storm" && --st.now.bolt <= 0) {
+            st.now.bolt = 22 + g2.rand() * 14;
+            skBolt(g2, st);
+          }
+          if (st.now.id === "stars" && !st.star && st.now.left % 24 === 5) skStar(g2, st);
+          // a lamp or a cistern finished mid-weather counts at once
+          const calm = skCalm(g2, st.now.id, st.now.ready);
+          if (calm !== st.now.calm) {
+            st.now.calm = calm;
+            g2.computeMods();
+          }
+          if (--st.now.left <= 0) skEnd(g2, st);
+          return;
+        }
+        if (!st.next) {
+          if ((g2.pop || 0) >= 14) skAhead(g2, st);
+        } else if (g2.time >= st.next.at) {
+          // the season may have turned since it was forecast
+          if (!SK[st.next.id].odds[g2.season()]) st.next = { ...st.next, id: skPick(g2, st), ready: 0 };
+          skBegin(g2, st);
+        }
+      },
+      advice(g2, st, add) {
+        for (const f of st.fires) add(3, `The ${BUILDINGS[g2.byId.get(f.id)?.type]?.name.toLowerCase()} is on fire`, f.id);
+        const q = st.next;
+        if (q && SK[q.id].prep && !q.ready && skHas(g2, "sk_vane") && q.at - g2.time < 90 && !skCalm(g2, q.id, 0)) add(2, `${SK[q.id].name} in ${Math.ceil(q.at - g2.time)} s. Get ready in the Sky book`);
+      },
+      explain(g2, st, b) {
+        if (st.fires.some((f) => f.id === b.id)) return ["bad", "On fire! Put it out before it needs mending."];
+        if (b.type === "sk_vane") {
+          const q = st.next;
+          return ["ok", st.now ? `${SK[st.now.id].name}, for another ${Math.ceil(st.now.left)} s.` : q ? `${SK[q.id].name} in about ${Math.max(1, Math.round((q.at - g2.time) / 60))} min.` : "Quiet skies."];
+        }
+        return null;
+      },
+      inspect(ui, g2, st, b) {
+        if (st.fires.some((f) => f.id === b.id)) return `<section>${ui.kit.btn("x-skies", `douse:${b.id}`, "Put it out", "go wideb")}<p>${ui.cost({ water: 6 })}</p></section>`;
+        return b.type === "sk_vane" ? `<section>${ui.kit.btn("open", "skies", "Open the Sky book", "wideb")}</section>` : "";
+      },
+      pick(app2, g2, st, at3) {
+        if (st.star && Math.hypot(at3[2] - st.star.x - 0.5, at3[3] - st.star.y - 0.4) < 1) {
+          skCatch(g2, st);
+          play("goal");
+          app2.ui.render();
+          return true;
+        }
+        for (const f of st.fires) {
+          const b = g2.byId.get(f.id);
+          if (b && Math.abs(at3[2] - b.x - b.w / 2) < 0.8 && at3[3] > b.y - 1.1 && at3[3] < b.y + 0.6) {
+            app2.try(skDouse(g2, st, f.id), "built");
+            return true;
+          }
+        }
+        return false;
+      },
+      // sits inside the season dial
+      badge: (g2, st) => st.now ? skIcon(st.now.id) : "",
+      seasonTip: (g2, st) => st.now ? `<b>${SK[st.now.id].name}</b>, ${Math.ceil(st.now.left)} s left<br>${skFx(g2, st.now).map(skWords).join(", ")}` : "",
+      book: {
+        label: "Sky",
+        key: "Q",
+        title: "Skies",
+        show: (g2, st) => Object.keys(st.seen).length > 0 || !!g2.done.sk_vanes,
+        dot: (g2, st) => !!(st.next && SK[st.next.id].prep && !st.next.ready && skHas(g2, "sk_vane") && st.next.at - g2.time < 120),
+        side: (ui, g2, st) => `<span class="mute">${st.stars} star${st.stars === 1 ? "" : "s"} caught, ${st.doused} fire${st.doused === 1 ? "" : "s"} put out${st.caught ? `, ${st.caught} bolt${st.caught === 1 ? "" : "s"} in the mast` : ""}</span>`,
+        html(ui, g2, st) {
+          const { btn: btn2, bar: bar2, span: span3 } = ui.kit, n = st.now, q = st.next, vane = skHas(g2, "sk_vane");
+          const fire = st.fires.map((f) => `<div class="slot"><div class="grow"><b class="bad">${BUILDINGS[g2.byId.get(f.id)?.type]?.name} on fire</b></div>${btn2("x-skies", `douse:${f.id}`, "Put it out", "go")}</div>`).join("");
+          const now = n ? `<div class="row">${skIcon(n.id, 48)}<div class="grow"><h3>${SK[n.id].name}</h3><span class="mute">${span3(n.left)} left</span></div></div>${bar2(n.left / n.T, "s")}<span class="good">${skWords(SK[n.id].good)}</span>${SK[n.id].bad ? skCalm(g2, n.id, n.ready) ? `<span class="mute"><s>${skWords(SK[n.id].bad)}</s> dealt with</span>` : `<span class="bad">${skWords(SK[n.id].bad)}</span>` : ""}${SK[n.id].note ? `<span class="mute">${SK[n.id].note}</span>` : ""}` : `<div class="row">${skIcon("clear", 48)}<div><h3>Clear skies</h3><span class="mute">Nothing special going on up there.</span></div></div>`;
+          let next2 = '<h3>Next</h3><span class="mute">Too early to say.</span>';
+          if (q && !vane) next2 = `<h3>Next</h3><span>Something is on its way. ${g2.unlocked("sk_vane") ? "A weathercock (Town) would tell you what." : "Study Weather lore to put up a weathercock and find out what."}</span>`;
+          else if (q) {
+            const W2 = SK[q.id], cost = W2.prep && skCost(g2, q.id), calm = skCalm(g2, q.id, 0);
+            next2 = `<div class="row">${skIcon(q.id, 48)}<div class="grow"><h3>${W2.name}</h3><span class="mute">in ${span3(q.at - g2.time)}</span></div></div><span class="good">${skWords(W2.good)}</span>${W2.bad ? `<span class="${q.ready || calm ? "mute" : "bad"}">${skWords(W2.bad)}</span>` : ""}${W2.prep ? q.ready ? '<span class="good">You are ready for it.</span>' : calm ? '<span class="good">What you have built already covers it.</span>' : `${btn2("x-skies", "prepare", W2.prep.name, "go", g2.canPay(cost) ? "" : "disabled")}<span>${ui.cost(cost)}</span>` : ""}${W2.note ? `<span class="mute">${W2.note}</span>` : ""}`;
+          }
+          const all = Object.keys(SK).map((k) => st.seen[k] ? `<div class="card"><div class="row">${skIcon(k, 40)}<div><b>${SK[k].name}</b><br><span class="mute">seen ${st.seen[k]} time${st.seen[k] > 1 ? "s" : ""}</span></div></div><span class="good">${skWords(SK[k].good)}</span>${SK[k].bad ? `<span class="bad">${skWords(SK[k].bad)}</span>` : ""}</div>` : `<div class="card" style="opacity:.6"><div class="row">${skIcon("none", 40)}<div><b>Not seen yet</b></div></div></div>`).join("");
+          return `${fire}<div class="two" style="margin:4px 0 18px"><div class="card">${now}</div><div class="card">${next2}</div></div><h3>Weather you have seen</h3><p class="mute">The first of each teaches your scholars a little. Weather keeps still while you are away.</p><div class="cards" style="margin-top:8px">${all}</div>`;
+        }
+      },
+      actions: {
+        prepare: (app2, g2, st) => skPrepare(g2, st),
+        douse: (app2, g2, st, id) => skDouse(g2, st, id)
+      },
+      demo(g2, st) {
+        g2.done.sk_vanes = 1;
+        g2.unlockCache = null;
+        const h = g2.buildings.find((b) => b.type === "hearth");
+        for (const type of ["sk_vane", "sk_cistern", "sk_bell", "sk_mast"]) out: for (let r = 2; r < 14; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || g2.canPlace(type, h.x + dx, h.y + dy)) continue;
+          const q = g2.place(type, h.x + dx, h.y + dy, 0, true);
+          if (q.b) q.b.build = 0;
+          break out;
+        }
+        st.seen = { rain: 3, heat: 1, storm: 1, fog: 2 };
+        st.next = { id: "storm", at: g2.time + 80, ready: 0 };
+        st.stars = 3;
+      }
+    };
+  }
+});
+
 // ../kindlemark-site-full/src/ext/index.js
 var EXTS, MODKEYS, own;
 var init_ext = __esm({
@@ -5141,8 +5454,9 @@ var init_ext = __esm({
     init_works();
     init_folk();
     init_street();
+    init_skies();
     init_trials();
-    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, trials_default];
+    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, skies_default, trials_default];
     MODKEYS = [];
     own = (kind, id, e) => {
       if (id in kind) throw new Error(`Expansion ${e.id}: "${id}" already exists`);
@@ -13667,8 +13981,213 @@ var street_view_default = {
   }
 };
 
+// ../kindlemark-site-full/src/ext/skies.view.js
+init_skies();
+var skArt = {
+  rain: [["..............", "....wwww......", "...wwwwwww....", "..wwwwwwwwww..", ".gwwwwwwwwwwg.", ".ggggggggggggg", "..gggggggggg..", "..............", "..b...b...b...", ".b...b...b....", "...b...b...b..", "..b...b...b..."]],
+  heat: [["......o.......", ".o....o....o..", "..o.......o...", "....yyyyy.....", "...yYYYYYy....", "oo.yYYYYYy.oo.", "...yYYYYYy....", "...yYYYYYy....", "....yyyyy.....", "..o.......o...", ".o....o....o..", "......o......."]],
+  storm: [["....gggg......", "...ggggggg....", "..gggggggggg..", ".dggggggggggd.", ".ddddddddddddd", "..dddddddddd..", "......YY......", ".....YY.......", "....YYYY......", "......YY......", ".....YY.......", ".....Y........"]],
+  fog: [["..............", "...wwwwwww....", ".wwwwwwwwwww..", "..............", "..ggggggggggg.", "ggggggggggg...", "..............", "...wwwwwwwww..", ".wwwwwwww.....", "..............", "..gggggggggg..", ".............."]],
+  gale: [["..............", "......wwww....", ".....w....w...", "..........w...", "wwwwwwwwww....", "..............", ".gggggggggggg.", ".............g", ".........gggg.", "wwwwwww.......", ".......w......", ".....ww......."]],
+  snow: [["......i.......", "..i...i...i...", "...i..i..i....", "....i.i.i.....", ".....iii......", ".iiiiiiiiiii..", ".....iii......", "....i.i.i.....", "...i..i..i....", "..i...i...i...", "......i......."]],
+  aurora: [["..............", "....G.....G...", "..G.GG...GG.p.", "..GGGG.G.GGpp.", "..GGGGGG.GGpp.", "..GGpGGGGGppp.", "..GppGpGGpppp.", "...pp.ppGpp.p.", "...p..pp.p....", "......p.......", "..............", "dddddddddddddd"]],
+  stars: [[".........YY...", "........YYYY..", ".........YY...", "........w.....", ".......w......", "..Y...w.......", ".YYY.w........", "..Y.w.....Y...", "...w.....YYY..", "..w.......Y...", ".w............", ".............."]],
+  bow: [["..............", "....rrrrrr....", "..rroooooorr..", ".rooyyyyyyoor.", ".royyGGGGyyor.", "royGGbbbbGGyor", "royGbb..bbGyor", "royGb....bGyor", "royGb....bGyor", "wwwww....wwwww", "wwwwww..wwwwww", ".www......www."]],
+  clear: [["..............", ".......oooo...", ".....oyyyyyo..", "....oyyyyyyyo.", "....oyyyyyyyo.", "...woyyyyyyyo.", ".wwwwwyyyyyo..", "wwwwwwwwwoo...", "wwwwwwwwwww...", ".ggggggggg....", "..............", ".............."]],
+  none: [["..............", ".....gggg.....", "....gg..gg....", "........gg....", ".......gg.....", "......gg......", "......gg......", "..............", "......gg......", "......gg......", "..............", ".............."]]
+};
+var skUrls = {};
+function skIcon(id, s2 = 18) {
+  if (!skUrls[id]) {
+    const p = new Px(16, 14);
+    p.stamp(1, 1, skArt[id][0], { w: C.plaster[5], g: C.slate[4], d: C.slate[2], b: C.water[4], o: C.gold[3], y: C.gold[4], Y: C.gold[5], i: C.ice[4], G: C.teal[4], p: C.pink[3], r: C.red[3] });
+    const c = p.canvas(), o = Object.assign(document.createElement("canvas"), { width: 64, height: 56 }), x = o.getContext("2d");
+    x.imageSmoothingEnabled = false;
+    x.drawImage(c, 0, 0, 64, 56);
+    skUrls[id] = o.toDataURL();
+  }
+  return `<img src="${skUrls[id]}" alt="${SK[id]?.name || ""}" style="width:${s2}px;height:${Math.round(s2 * 0.875)}px;flex:none">`;
+}
+var skFlame = (f) => fkPic("fl" + f, 24, 34, (p) => p.flame(12, 31, 1.7, f).flame(7, 31, 0.9, f + 2).flame(17, 31, 0.9, f + 1));
+var skStarPic = (f) => fkPic("st" + f, 27, 27, (p) => {
+  const k = f % 2;
+  p.stamp(4, 4, ["........a........", "........a........", ".......aba.......", ".......aba.......", "......abbba......", "aaaaaabbbbbaaaaaa", ".abbbbbcccbbbbba.", "..abbbcccccbbba..", "...abbcccccbba...", "...abbcccccbba...", "...abbbcccbbba...", "..abbbbbbbbbbba..", "..abbbaa.aabbba..", ".abbaa.....aabba.", ".aaa.........aaa."], { a: C.gold[k ? 3 : 4], b: C.gold[4], c: C.gold[5] });
+  p.glow(4, 9, 17, 10, C.gold[4]).glow(9, 8, 7, 8, C.gold[5]);
+});
+var skies_view_default = {
+  sprites: {
+    sk_vane: { up: 40, frames: 6, fps: 2, draw(p, f) {
+      const b = 72;
+      p.patch(24, b - 4, 11, 4, C.stone, 3).floor();
+      p.wall("stone", 18, b - 12, 13, 10).rect(16, b - 14, 17, 3, C.stone[4]).h_(16, b - 14, 17, C.stone[5]);
+      p.rect(23, b - 46, 3, 33, C.wood[3]).v_(23, b - 46, 33, C.wood[5]).v_(25, b - 46, 33, C.wood[1]);
+      p.h_(14, b - 40, 21, C.metal[3]).h_(14, b - 39, 21, C.metal[1]).stamp(11, b - 43, ["m..", "mmm", "m.."], { m: C.metal[4] }).stamp(35, b - 43, ["mm.", ".mm", "mm."], { m: C.metal[4] });
+      const cock = ["......rr......", ".....rggr.....", ".....ggky.....", "g....ggg......", "gg..gggg......", "ggggggGG......", ".gggGGGG......", "..ggGGG.......", "...ggg........", "....g........."];
+      p.stamp(f === 2 || f === 3 ? 17 : 16, b - 57 + (f === 4 ? 1 : 0), cock, { r: C.red[3], g: C.gold[4], G: C.gold[2], k: C.coal[0], y: C.gold[3] }, f > 2);
+    } },
+    sk_cistern: { up: 20, frames: 3, fps: 2, draw(p, f) {
+      const b = 52;
+      p.patch(24, b - 6, 16, 6, C.stone, 3).floor();
+      for (let y = 0; y < 22; y++) p.h_(9, b - 25 + y, 30, C.stone[2]);
+      p.wall("stone", 9, b - 25, 30, 22).shade(33, b - 25, 6, 22, 1);
+      for (const y of [22, 9]) p.h_(9, b - y, 30, C.metal[3]).h_(9, b - y + 1, 30, C.metal[1]);
+      p.oval(24, b - 26, 15, 6, C.stone[4]).oval(24, b - 26, 13, 4, C.water[2]).oval(23, b - 27, 10, 2, C.water[3]).h_(17 + f, b - 27, 6, C.water[5]);
+      p.rect(35, b - 11, 5, 3, C.metal[3]).v_(39, b - 9, 4, C.water[4]).set(39, b - 5 + f % 2, C.water[5]);
+      p.line(12, b - 30, 7, b - 44, C.wood[3]).line(7, b - 44, 20, b - 40, C.wood[4]).line(7, b - 43, 20, b - 39, C.wood[2]).rect(20, b - 41, 3, 12, C.wood[3]).v_(20, b - 41, 12, C.wood[5]);
+      p.bush(9, b - 3, 4, 3, C.leaf).bush(38, b - 2, 4, 3, C.leaf, C.blue[5]);
+    } },
+    sk_bell: { up: 34, frames: 4, fps: 2, draw(p, f) {
+      const b = 66, s2 = [0, 1, 0, -1][f];
+      p.patch(24, b - 5, 15, 5, C.soil, 3).floor();
+      for (const x of [11, 34]) p.rect(x, b - 44, 4, 42, C.wood[3]).v_(x, b - 44, 42, C.wood[5]).v_(x + 3, b - 44, 42, C.wood[1]);
+      p.line(12, b - 16, 24, b - 3, C.wood[2]).line(36, b - 16, 24, b - 3, C.wood[2]);
+      p.gable(24, b - 60, 19, 12, 7, C.red, "tile").rect(10, b - 44, 29, 3, C.wood[4]).h_(10, b - 44, 29, C.wood[5]);
+      p.stamp(16 + s2, b - 41, [".....mmmmmm.....", "......mmmm......", ".....gggGGG.....", "....ggggGGGG....", "....gyggGGGG....", "....gyggGGGG....", "...ggyggGGGGG...", "...gyygggGGGG...", "...gyygggGGGG...", "..ggygggGGGGGG..", "..gggggggGGGGG..", ".gyyyyygggGGGGG.", ".DDDDDDDDDDDDDD.", "......dddd......", ".......dd......."], { m: C.metal[3], g: C.gold[3], G: C.gold[2], y: C.gold[5], D: C.gold[1], d: C.metal[1] });
+      p.line(24 + s2, b - 27, 28, b - 8, C.sand[3]);
+      p.stamp(14, b - 10, ["mmmmmm", "mbbbbm", ".mrrm.", ".mrrm.", "..mm.."], { m: C.metal[3], b: C.water[4], r: C.red[3] });
+      p.stamp(31, b - 9, ["mmmmmm", "mbbbbm", ".mrrm.", ".mrrm.", "..mm.."], { m: C.metal[3], b: C.water[4], r: C.red[3] });
+    } },
+    sk_mast: { up: 76, frames: 4, fps: 5, draw(p, f) {
+      const b = 108;
+      p.patch(24, b - 5, 15, 5, C.stone, 3).floor();
+      p.wall("brick", 13, b - 14, 22, 12).rect(11, b - 16, 26, 3, C.stone[4]).h_(11, b - 16, 26, C.stone[5]);
+      for (let y = 0; y < 66; y++) {
+        const h = Math.round(9 - y * 0.115);
+        p.set(24 - h, b - 17 - y, C.metal[4]).set(25 - h, b - 17 - y, C.metal[2]).set(24 + h, b - 17 - y, C.metal[2]).set(23 + h, b - 17 - y, C.metal[3]);
+        if (y % 11 === 0) p.h_(24 - h, b - 17 - y, h * 2, C.metal[3]);
+      }
+      for (let k = 0; k < 5; k++) {
+        const y = b - 17 - k * 11, h = Math.round(9 - k * 1.27);
+        p.line(24 - h, y, 23 + h - 1, y - 11, C.metal[2]).line(23 + h, y, 25 - h, y - 11, C.metal[1]);
+      }
+      p.rect(23, b - 98, 2, 16, C.gold[3]).v_(23, b - 98, 16, C.gold[5]).ball(24, b - 99, 4, 4, C.gold, 2, 5);
+      p.glow(20, b - 102, 8, 8, C.ice[4]);
+      const z2 = [[-6, -4], [5, -6], [7, 2], [-5, 4]][f];
+      p.line(24, b - 99, 24 + z2[0], b - 99 + z2[1], C.ice[5]).glow(24 + z2[0], b - 99 + z2[1], 2, 2, C.ice[5]);
+      p.stamp(20, b - 11, ["..y..", ".yy..", "yyyy.", "..yy.", "..y.."], { y: C.gold[4] });
+    } }
+  },
+  frame(v, g2, st) {
+    const f = Math.floor(v.clock * 8) % 4;
+    for (const q of st.fires) {
+      const b = g2.byId.get(q.id);
+      if (!b) continue;
+      const cx = (b.x + b.w / 2) * 32, y = (b.y + b.h) * 32;
+      for (const [dx, dy, k] of b.w > 1 ? [[-14, 22, 1], [12, 14, 2], [0, 34, 0]] : [[0, 22, 0]]) v.put(skFlame((f + k) % 4), cx + dx, y + 1, { dy: -dy, ns: 1 });
+    }
+    if (st.star) {
+      const age = g2.time - st.star.born, d = Math.max(0, 1 - age / 1.5);
+      v.put(skStarPic(f >> 1), (st.star.x + 0.5) * 32 + d * 160, (st.star.y + 1) * 32, { dy: -Math.round(4 + Math.abs(Math.sin(v.clock * 3)) * 4 + d * 260) });
+    }
+  },
+  over(v, g2, st, xv, c, L, Tp) {
+    const n = st.now, W2 = v.W, H = v.H, t2 = v.clock;
+    // weather eases in and out
+    const id = n?.id || xv.id, want = n && g2.pace !== 0 ? 1 : n ? xv.k || 0 : 0;
+    if (n && xv.id !== n.id) {
+      xv.id = n.id;
+      xv.k = 0;
+    }
+    xv.k = (xv.k || 0) + (want - (xv.k || 0)) * 0.02;
+    const k = xv.k;
+    if (k > 0.02) {
+      if (id === "heat") {
+        c.fillStyle = `rgba(255,170,60,${0.13 * k})`;
+        c.fillRect(0, 0, W2, H);
+      }
+      if (id === "storm" || id === "rain" || id === "gale") {
+        c.fillStyle = `rgba(24,34,62,${(id === "storm" ? 0.32 : 0.14) * k})`;
+        c.fillRect(0, 0, W2, H);
+      }
+      if (id === "fog") for (let i = 0; i < 9; i++) {
+        const y = ((i * 97 + Math.sin(t2 * 0.1 + i) * 20 - Tp * 0.6) % (H + 80) + H + 80) % (H + 80) - 40, x = ((i * 173 + t2 * (4 + i % 3 * 3) - L * 0.6) % (W2 + 320) + W2 + 320) % (W2 + 320) - 160;
+        c.fillStyle = `rgba(226,234,236,${0.17 * k})`;
+        for (const [a, b, w, h] of [[-130, -14, 260, 28], [-105, -22, 190, 44], [-60, -30, 120, 60]]) c.fillRect(Math.round(x + a), Math.round(y + b), w, h);
+      }
+      if (id === "fog") {
+        c.fillStyle = `rgba(214,224,228,${0.2 * k})`;
+        c.fillRect(0, 0, W2, H);
+      }
+      if (id === "gale") {
+        c.fillStyle = `rgba(250,246,230,${0.5 * k})`;
+        for (let i = 0; i < 16; i++) {
+          const x = ((i * 91 + t2 * 260) % (W2 + 80)) - 40, y = ((i * 57 + Math.sin(t2 * 2 + i) * 10) % H + H) % H;
+          c.fillRect(x | 0, y | 0, 16 + i % 4 * 5, 1);
+        }
+        for (let i = 0; i < 22; i++) {
+          const x = ((i * 47 + t2 * (120 + i % 5 * 22)) % (W2 + 20)) - 10, y = ((i * 83 + Math.sin(t2 * 3 + i) * 18 + t2 * 14) % H + H) % H;
+          c.fillStyle = css(C.autumn[2 + i % 3]);
+          c.fillRect(x | 0, y | 0, 2, i % 2 ? 2 : 1);
+        }
+      }
+      if (id === "aurora") {
+        c.fillStyle = `rgba(14,20,60,${0.36 * k})`;
+        c.fillRect(0, 0, W2, H);
+        c.globalCompositeOperation = "lighter";
+        for (let x = 0; x < W2; x += 3) {
+          const w = x + L * 0.5;
+          for (const [o, sp, col] of [[0, 0.3, "60,220,150"], [40, -0.22, "150,90,200"]]) {
+            const y = H * 0.12 + o + Math.sin(w * 0.018 + t2 * sp) * 22 + Math.sin(w * 0.043 - t2 * sp * 1.7) * 9, h = 46 + Math.sin(w * 0.09 + t2) * 16;
+            c.fillStyle = `rgba(${col},${0.17 * k})`;
+            c.fillRect(x, y | 0, 3, h | 0);
+            c.fillRect(x, (y + h * 0.35) | 0, 3, (h * 0.35) | 0);
+          }
+        }
+        c.globalCompositeOperation = "source-over";
+      }
+      if (id === "stars") {
+        c.fillStyle = `rgba(12,18,54,${0.34 * k})`;
+        c.fillRect(0, 0, W2, H);
+        for (let i = 0; i < 7; i++) {
+          const q = (t2 * (0.22 + i * 0.03) + i * 0.37) % 1.6;
+          if (q > 1) continue;
+          const x0 = hash(i, Math.floor(t2 * (0.22 + i * 0.03) + i * 0.37), 4) * W2, y0 = hash(i, 3, 5) * H * 0.5, x = x0 - q * 120, y = y0 + q * 90;
+          for (let j = 0; j < 14; j++) {
+            c.fillStyle = `rgba(255,244,190,${(1 - j / 14) * (1 - q) * k})`;
+            c.fillRect((x + j * 2.6) | 0, (y - j * 2) | 0, j < 2 ? 2 : 1, j < 2 ? 2 : 1);
+          }
+        }
+      }
+      if (id === "bow") {
+        const cx = W2 * 0.5 - L * 0.05 % 60, r0 = Math.min(W2, H * 1.7) * 0.46, cols = ["201,74,52", "240,161,58", "255,217,102", "98,160,60", "74,128,189", "150,90,180"];
+        for (let i = 0; i < 6; i++) {
+          c.strokeStyle = `rgba(${cols[i]},${0.34 * k})`;
+          c.lineWidth = 5;
+          c.beginPath();
+          c.arc(cx, H * 0.86, r0 - i * 5, Math.PI, Math.PI * 2);
+          c.stroke();
+        }
+      }
+    }
+    if (st.flash) {
+      const a = g2.time - st.flash.t;
+      if (xv.fl !== st.flash.t) {
+        xv.fl = st.flash.t;
+        xv.fc = t2;
+        if (!g2.quiet) play("thunder");
+      }
+      const q = t2 - xv.fc;
+      if (q < 0.5 && a < 30) {
+        const calmer = matchMedia("(prefers-reduced-motion:reduce)").matches;
+        if (!calmer) {
+          c.fillStyle = `rgba(230,240,255,${Math.max(0, 0.28 - q * 0.7)})`;
+          c.fillRect(0, 0, W2, H);
+        }
+        let x = st.flash.x * 32 - L, y = st.flash.y * 32 - Tp;
+        c.fillStyle = css(C.ice[5]);
+        for (let i = 0; y > -20 && i < 90; i++) {
+          const w = Math.round((hash(i >> 1, st.flash.t | 0, 9) - 0.5) * 9);
+          c.fillRect((x + Math.min(0, w)) | 0, y | 0, Math.abs(w) + 3, 5);
+          x += w;
+          y -= 5;
+        }
+      }
+    }
+  }
+};
+
 // ../kindlemark-site-full/src/ext/index.view.js
-var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, trials: trials_view_default };
+var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, skies: skies_view_default, trials: trials_view_default };
 
 // ../kindlemark-site-full/src/view.js
 var { MAP: N8, T: T6, BUILDINGS: BUILDINGS4, TICK: TICK4 } = data_exports;
@@ -14658,11 +15177,11 @@ var View = class {
     });
   }
   weather(c, dt, W2, H) {
-    const s2 = this.season, k = Math.floor(this.clock / 40), rain = s2 !== 3 && hash(k, 5) > 0.92, on2 = this.opts.weather && (s2 === 3 ? hash(k, 6) > 0.62 : rain);
+    const s2 = this.season, k = Math.floor(this.clock / 40), rain = s2 !== 3 && hash(k, 5) > 0.92, sk2 = this.g.x.skies && !this.g.off.skies ? this.g.x.skies.now?.id || "" : null, on2 = this.opts.weather && (sk2 !== null ? ["rain", "storm", "snow"].includes(sk2) || s2 === 3 && !sk2 && hash(k, 6) > 0.75 : s2 === 3 ? hash(k, 6) > 0.62 : rain);
     this.wet += ((on2 ? 1 : 0) - this.wet) * Math.min(1, dt);
     this.raining = s2 !== 3 && this.wet > 0.05;
     if (this.wet < 0.04) return;
-    const n = Math.round(W2 * H / (s2 === 3 ? 4200 : 3600) * this.wet);
+    const n = Math.round(W2 * H / (s2 === 3 ? sk2 === "snow" ? 1300 : 4200 : sk2 === "storm" ? 1900 : 3600) * this.wet);
     c.fillStyle = css(s2 === 3 ? C.snow[5] : C.water[4]);
     for (let i = 0; i < n; i++) {
       const v = s2 === 3 ? 11 + i % 5 * 4 : 260 + i % 5 * 30, x = ((hash(i, 1) * W2 + (s2 === 3 ? Math.sin(this.clock + i) * 6 : -this.clock * 60) - this.left) % W2 + W2) % W2, y = ((hash(i, 2) * H + this.clock * v - this.top) % H + H) % H;
@@ -15056,7 +15575,7 @@ var UI = class {
   }
   top() {
     const g2 = this.g, span2 = this.phone ? (n) => span(n).replace(" min", "m").replace(" s", "s") : span, s2 = g2.season(), p = g2.seasonLeft() / SEASON, colr = ["#9ccc65", "#ffd257", "#e98a43", "#dcebf0"][s2], fd = g2.foodDays(), sp = this.app.speed, wn = g2.foodRate(), ws = wn ? g2.stock("water") / wn * 60 : 999, h = Math.round(g2.happy ?? 60);
-    this.set("#top", `<div class="city">${esc(g2.name)}</div><div class="yr" data-tip="season"><svg class="dial" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="#0f262c" stroke-width="6"/><circle cx="18" cy="18" r="15" fill="none" stroke="${colr}" stroke-width="6" stroke-dasharray="${((1 - p) * 94.25).toFixed(0)} 95" transform="rotate(-90 18 18)"/></svg><span><b>${SEASONS[s2]}</b><br>year ${g2.year()}</span></div>
+    this.set("#top", `<div class="city">${esc(g2.name)}</div><div class="yr" data-tip="season"><svg class="dial" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="#0f262c" stroke-width="6"/><circle cx="18" cy="18" r="15" fill="none" stroke="${colr}" stroke-width="6" stroke-dasharray="${((1 - p) * 94.25).toFixed(0)} 95" transform="rotate(-90 18 18)"/></svg><i class="sky">${this.exts().map((e) => e.badge?.(g2, this.st(e)) || "").join("")}</i><span><b>${SEASONS[s2]}</b><br>year ${g2.year()}</span></div>
 <div class="st" data-tip="pop"><b class="${g2.idle > 4 ? "warn" : ""}">${g2.pop || 0}</b><small class="beds">/ ${g2.beds || 0}<span> people</span></small></div>
 <div class="st" data-tip="happy"><b class="${h < 40 ? "bad" : h > 69 ? "good" : ""}">${h}%</b><small>happy</small></div>
 <div class="st" data-tip="food">${this.gi("berries")}<b class="${fd < 45 ? "bad" : ""}">${fd > 900 ? this.phone ? "15m+" : "15+ min" : span2(fd)}</b><small class="o">of food</small></div>
@@ -15147,7 +15666,7 @@ var UI = class {
     }
     if (d.cycle && b.build <= 0) {
       const per = (n) => num2(n * 60 * (b.r || 0) / d.cycle), th = b.spec === "thrift";
-      h += `<section><div class="row"><h3 class="grow">Work</h3><span>${b.staff}/${d.workers} workers</span></div><div class="fx">${Object.keys(d.in || {}).map((k) => `<span>${this.gi(k)} uses</span><span>${per(d.in[k] * (th ? 0.7 : 1))}/min</span>`).join("")}${Object.keys(d.out || {}).map((k) => `<span>${this.gi(k)} makes</span><span class="good">${per(d.out[k] * (th && !d.in ? 1.25 : 1))}/min</span>`).join("")}${d.kp ? `<span>${this.spark()} knowledge</span><span class="good">${per(d.kp * (1 + g2.mods.know))}/min</span>` : ""}<span>Busy lately</span><span class="${b.eff < 0.5 ? "bad" : ""}">${Math.round(b.eff * 100)}%</span></div></section><section><details ${this.why ? "open" : ""} data-why><summary>Speed ${Math.round((b.r || 0) * 100)}%: see why</summary><div class="fx" style="margin-top:4px">${(b.f || []).map(([v, t2]) => `<span>${esc(t2)}</span><span class="${v >= 1 ? "good" : "bad"}">×${v.toFixed(2)}</span>`).join("")}</div></details></section>`;
+      h += `<section><div class="row"><h3 class="grow">Work</h3><span>${d.workers ? `${b.staff}/${d.workers} workers` : "works by itself"}</span></div><div class="fx">${Object.keys(d.in || {}).map((k) => `<span>${this.gi(k)} uses</span><span>${per(d.in[k] * (th ? 0.7 : 1))}/min</span>`).join("")}${Object.keys(d.out || {}).map((k) => `<span>${this.gi(k)} makes</span><span class="good">${per(d.out[k] * (th && !d.in ? 1.25 : 1))}/min</span>`).join("")}${d.kp ? `<span>${this.spark()} knowledge</span><span class="good">${per(d.kp * (1 + g2.mods.know))}/min</span>` : ""}<span>Busy lately</span><span class="${b.eff < 0.5 ? "bad" : ""}">${Math.round(b.eff * 100)}%</span></div></section><section><details ${this.why ? "open" : ""} data-why><summary>Speed ${Math.round((b.r || 0) * 100)}%: see why</summary><div class="fx" style="margin-top:4px">${(b.f || []).map(([v, t2]) => `<span>${esc(t2)}</span><span class="${v >= 1 ? "good" : "bad"}">×${v.toFixed(2)}</span>`).join("")}</div></details></section>`;
     }
     const keys = d.store ? GOOD_IDS.filter((k) => (b.s[k] || 0) >= 1).sort((x, y) => b.s[y] - b.s[x]) : [.../* @__PURE__ */ new Set([...Object.keys(d.in || {}), ...Object.keys(d.out || {}), ...d.stages ? Object.keys(d.stages[b.stage || 0] || {}) : [], ...d.house ? ["water", ...FOODS4.filter((k) => b.s[k] > 0.5), ...g2.season() >= 2 ? ["wood"] : [], ...d.house.needs] : []])];
     if (keys.length && b.build <= 0) h += `<section><h3>In stock</h3><div class="stk">${keys.map((k) => `${this.gi(k)}${bar((b.s[k] || 0) / g2.cap(b, k), d.out?.[k] ? "" : "s")}<span class="r">${num2(Math.floor(b.s[k] || 0))}/${num2(g2.cap(b, k))}</span>`).join("")}</div></section>`;
@@ -15239,7 +15758,7 @@ var UI = class {
       const k = key.slice(2), d = B4[k], n = g2.buildings.filter((b) => b.type === k).length;
       return `<b>${esc(d.name)}</b>${n ? ` <span class="mute">you have ${n}</span>` : ""}<p>${esc(d.desc)}</p>${d.out || d.kp ? `<p>${Object.keys(d.in || {}).map((x) => `${this.gi(x)}${d.in[x]}`).join(" ")}${d.in && Object.keys(d.in).length ? " become " : "Makes "}${d.kp ? `${this.spark()}${d.kp}` : Object.keys(d.out).map((x) => `${this.gi(x)}${d.out[x]}`).join(" ")} every ${d.cycle} s</p>` : ""}${d.workers ? `<p class="mute">${d.workers} worker${d.workers > 1 ? "s" : ""}</p>` : ""}${this.cost(d.cost)}${d.likes ? `<p class="mute">Works faster next to: ${d.likes.map((l) => B4[l].name.toLowerCase()).join(", ")}</p>` : ""}${d.noise ? '<p class="mute">Noisy: keep five tiles from homes.</p>' : ""}`;
     }
-    const t2 = { season: () => `<b>${SEASONS[g2.season()]}</b>, ${span(g2.seasonLeft())} left<p>Farms now work at ${Math.round(g2.seasonMul("farm") * 100)}%, foragers at ${Math.round(g2.seasonMul("forage") * 100)}%. In winter homes also burn wood.</p>`, pop: () => `<b>${g2.pop || 0} people, ${g2.jobs || 0} jobs, ${g2.beds || 0} beds</b><p>${esc(g2.settle?.why || (g2.settle?.every ? `A settler arrives about every ${Math.max(1, Math.round(g2.settle.every))} s.` : ""))}</p>${g2.idle ? `<p>${g2.idle} without a job.</p>` : ""}`, happy: () => `<b>Average happiness</b><p>Changes how fast everyone works (now ${Math.round((0.65 + 0.55 * (g2.happy ?? 60) / 100) * 100)}%), how much tax they pay and how fast settlers arrive. Expansions together can add 25 to a home at most. Pick a home to see why it feels the way it does.</p>`, food: () => `<b>Food in store</b><p>People eat ${num2(g2.foodRate())} a minute. You make ${num2(FOODS4.reduce((s2, f) => s2 + (g2.rates.made[f] || 0), 0))}.</p><p class="mute">Each extra kind of food makes homes happier. Nobody starves here, but hungry homes get unhappy and people leave.</p>`, water: () => `<b>Water in store</b><p>Homes drink ${num2(g2.foodRate())} a minute. You draw ${num2(g2.rates.made.water || 0)}.</p>`, coins: () => `<b>Coins</b><p>Homes pay ${num2(g2.taxRate || 0)} a minute. Better homes and happier people pay more. Spend coins on upgrades and trade.</p>`, know: () => `<b>Knowledge</b><p>${num2(g2.kpRate)} a minute from your places of learning.</p>`, road1: () => '<b>Path</b><p>Carriers walk twice as fast. Drag to draw. Works over water as a bridge.</p><p class="mute">1 wood a tile, 6 over water</p>', road2: () => '<b>Paved road</b><p>Three times walking speed. Can be laid straight over paths.</p><p class="mute">2 stone a tile</p>', undo: () => `Take back the last thing you built, moved, removed or drew. ${this.app.touch ? "" : '<span class="mute">Ctrl+Z</span>'}`, raze: () => 'Click or drag to remove. Everything is refunded. <span class="mute">X</span>' }[key];
+    const t2 = { season: () => `<b>${SEASONS[g2.season()]}</b>, ${span(g2.seasonLeft())} left<p>Farms now work at ${Math.round(g2.seasonMul("farm") * 100)}%, foragers at ${Math.round(g2.seasonMul("forage") * 100)}%. In winter homes also burn wood.</p>${this.exts().map((e) => e.seasonTip?.(g2, this.st(e)) || "").filter(Boolean).map((x) => `<p>${x}</p>`).join("")}`, pop: () => `<b>${g2.pop || 0} people, ${g2.jobs || 0} jobs, ${g2.beds || 0} beds</b><p>${esc(g2.settle?.why || (g2.settle?.every ? `A settler arrives about every ${Math.max(1, Math.round(g2.settle.every))} s.` : ""))}</p>${g2.idle ? `<p>${g2.idle} without a job.</p>` : ""}`, happy: () => `<b>Average happiness</b><p>Changes how fast everyone works (now ${Math.round((0.65 + 0.55 * (g2.happy ?? 60) / 100) * 100)}%), how much tax they pay and how fast settlers arrive. Expansions together can add 25 to a home at most. Pick a home to see why it feels the way it does.</p>`, food: () => `<b>Food in store</b><p>People eat ${num2(g2.foodRate())} a minute. You make ${num2(FOODS4.reduce((s2, f) => s2 + (g2.rates.made[f] || 0), 0))}.</p><p class="mute">Each extra kind of food makes homes happier. Nobody starves here, but hungry homes get unhappy and people leave.</p>`, water: () => `<b>Water in store</b><p>Homes drink ${num2(g2.foodRate())} a minute. You draw ${num2(g2.rates.made.water || 0)}.</p>`, coins: () => `<b>Coins</b><p>Homes pay ${num2(g2.taxRate || 0)} a minute. Better homes and happier people pay more. Spend coins on upgrades and trade.</p>`, know: () => `<b>Knowledge</b><p>${num2(g2.kpRate)} a minute from your places of learning.</p>`, road1: () => '<b>Path</b><p>Carriers walk twice as fast. Drag to draw. Works over water as a bridge.</p><p class="mute">1 wood a tile, 6 over water</p>', road2: () => '<b>Paved road</b><p>Three times walking speed. Can be laid straight over paths.</p><p class="mute">2 stone a tile</p>', undo: () => `Take back the last thing you built, moved, removed or drew. ${this.app.touch ? "" : '<span class="mute">Ctrl+Z</span>'}`, raze: () => 'Click or drag to remove. Everything is refunded. <span class="mute">X</span>' }[key];
     return t2 ? t2() : "";
   }
   toast(text, kind = "info") {
@@ -15485,6 +16004,9 @@ function play(k) {
     [392, 523, 659].forEach((f, i) => n(f, i * 0.1, 0.6, 0.18));
   }, era() {
     [262, 392, 523, 659, 784, 1047].forEach((f, i) => n(f, i * 0.14, 1.5, 0.2));
+  }, thunder() {
+    n(58, 0, 1.6, 0.5, "sawtooth");
+    n(41, 0.12, 2.2, 0.5, "sawtooth");
   }, event() {
     n(659, 0, 0.8, 0.15);
     n(494, 0.16, 0.9, 0.13);

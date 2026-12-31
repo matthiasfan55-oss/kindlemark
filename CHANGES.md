@@ -30,3 +30,9 @@ Edited:
 - `src/main.js`: placing without the materials makes a plan
 - `src/audio.js`: sound comes back after iPadOS pauses it
 - `src/data.js`: `decor` build category
+
+## 3. Skies
+
+New files: `src/ext/skies.js`, `src/ext/skies.view.js` (weather with forecasts, fires, falling stars, four buildings).
+
+Edited: `src/view.js` `weather()` follows the real weather; `src/ui.js` dial badge (`badge`, `seasonTip` hooks); `src/audio.js` thunder.
