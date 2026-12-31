@@ -16673,6 +16673,10 @@ var UI = class {
     const on2 = this.g.plans.some((q) => q.id === b.id);
     return btn(a, b.id, on2 ? "Planned. Tap to cancel" : "Do it when the materials are in", "wideb" + (on2 ? " on" : ""));
   }
+  m_olds() {
+    const l = this.app.olds();
+    return this.book("Earlier saves", l.length ? `<p class="mute" style="margin-bottom:10px">Copies of this slot, taken about every half hour of play. Going back keeps the city you have now: the menu can swap it in again.</p><div class="menu">${l.map((q) => `<div class="slot"><div class="grow"><b>${esc(q.name)}</b><br><span class="mute">${ERAS[q.era].name}, ${q.pop} people, ${new Date(q.at).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" })}</span></div>${btn("goback", q.at, "Go back to this")}</div>`).join("")}</div>` : "<p>No copies yet. The first is taken as you play.</p>", { sm: 1 });
+  }
   m_deeds() {
     const n = deeds.count(), cur = this.app.opts.flame || 0;
     return this.book("Deeds", `<p class="mute">Kept for every city on this device. They unlock colours for the hearth fire.</p><div class="row" style="flex-wrap:wrap;margin:10px 0 16px">${FLAMES.map(([l, r, need], i) => `<button data-a="flame" data-v="${i}" class="${cur === i ? "on" : ""}" ${n < need ? "disabled" : ""}><i class="swatch" style="background:${css((r ? C[r] : C.fire)[3])}"></i>${n < need ? `${need} deeds` : l}</button>`).join("")}</div><div class="cards">${DEEDS.map(([id, name, what]) => `<div class="card" ${deeds.done[id] ? "" : 'style="opacity:.6"'}><b>${deeds.done[id] ? '<span class="warn">★</span> ' : ""}${esc(name)}</b><span class="mute">${esc(what)}</span></div>`).join("")}</div>`, { side: `<span class="mute">${n} of ${DEEDS.length}</span>` });
@@ -16887,8 +16891,8 @@ var UI = class {
   }
   m_menu() {
     const o = this.app.opts, tg = (k, l) => `<label for="o-${k}">${l}</label><input type="checkbox" id="o-${k}" data-c="opt" data-v="${k}" ${o[k] ? "checked" : ""}>`;
-    return this.book("Menu", `<div class="two"><div class="menu"><h3>Cities</h3>${window.desk ? "" : `<p class="mute">${store.state || window.kmOffline || "Saved on this device only"}</p>`}${this.app.slots.map((s2) => `<div class="slot"><div class="grow"><b>${s2.meta ? esc(s2.meta.name) : "Empty"}</b><br><span class="mute">${s2.meta ? `${ERAS[s2.meta.era].name}, ${s2.meta.pop} people` : ""}</span></div>${s2.id === this.app.slot ? '<span class="good">playing</span>' : btn("slot", s2.id, s2.meta ? "Play" : "Start here")}</div>`).join("")}<div class="row" style="flex-wrap:wrap">${btn("open", "new", "New city in this slot")}${btn("export", "", "Export save")}${btn("import", "", "Import save")}${window.desk ? btn("saves", "", "Open saves folder") : ""}</div>${btn("open", "cityidle", "Bring in a City Idle save")}${btn("open", "guide", "How to play") + btn("open", "deeds", `Deeds and hearth colours (${deeds.count()} of ${DEEDS.length})`)}${window.kmUpdate ? btn("reload", "", "New version ready: reload now", "go") : ""}${this.app.spare() ? btn("unspare", "", `Bring back ${esc(this.app.spare().name)}, replaced earlier`) : ""}</div>
-<div><h3>Settings</h3><div class="set" style="margin:8px 0 14px"><label for="v1">Music</label><input type="range" id="v1" min="0" max="1" step=".05" value="${o.music}" data-c="vol" data-v="music"><label for="v2">Effects</label><input type="range" id="v2" min="0" max="1" step=".05" value="${o.sfx}" data-c="vol" data-v="sfx">${tg("cycle", "Day and night")}${tg("weather", "Rain and snow")}${tg("events", "Visitors and events")}${tg("autoResearch", "Pick the next study when the queue is empty")}${tg("shadows", "Shadows")}${tg("life", "Cats, birds and butterflies")}</div>
+    return this.book("Menu", `<div class="two"><div class="menu"><h3>Cities</h3>${window.desk ? "" : `<p class="mute">${store.state || window.kmOffline || "Saved on this device only"}</p>`}${this.app.slots.map((s2) => `<div class="slot"><div class="grow"><b>${s2.meta ? esc(s2.meta.name) : "Empty"}</b><br><span class="mute">${s2.meta ? `${ERAS[s2.meta.era].name}, ${s2.meta.pop} people` : ""}</span></div>${s2.id === this.app.slot ? '<span class="good">playing</span>' : btn("slot", s2.id, s2.meta ? "Play" : "Start here")}</div>`).join("")}<div class="row" style="flex-wrap:wrap">${btn("open", "new", "New city in this slot")}${btn("export", "", "Export save")}${btn("import", "", "Import save")}${window.desk ? btn("saves", "", "Open saves folder") : ""}</div>${btn("open", "cityidle", "Bring in a City Idle save")}${btn("open", "olds", "Earlier saves") + btn("open", "guide", "How to play") + btn("open", "deeds", `Deeds and hearth colours (${deeds.count()} of ${DEEDS.length})`)}${window.kmUpdate ? btn("reload", "", "New version ready: reload now", "go") : ""}${this.app.spare() ? btn("unspare", "", `Bring back ${esc(this.app.spare().name)}, replaced earlier`) : ""}</div>
+<div><h3>Settings</h3><div class="set" style="margin:8px 0 14px"><label for="v1">Music</label><input type="range" id="v1" min="0" max="1" step=".05" value="${o.music}" data-c="vol" data-v="music"><label for="v2">Effects</label><input type="range" id="v2" min="0" max="1" step=".05" value="${o.sfx}" data-c="vol" data-v="sfx"><label for="v3">Weather and nature</label><input type="range" id="v3" min="0" max="1" step=".05" value="${o.amb}" data-c="vol" data-v="amb">${tg("cycle", "Day and night")}${tg("weather", "Rain and snow")}${tg("events", "Visitors and events")}${tg("autoResearch", "Pick the next study when the queue is empty")}${tg("shadows", "Shadows")}${tg("life", "Cats, birds and butterflies")}</div>
 ${this.app.touch ? `<h3>Controls</h3><div class="fx mute" style="margin-top:6px"><span>Move the map</span><span>one finger</span><span>Zoom</span><span>pinch</span><span>Place a building</span><span>drag anywhere, then Place</span><span>Draw paths</span><span>one finger draws, two move</span><span>What a number means</span><span>tap it</span></div>` : `<h3>Keys</h3><div class="fx mute" style="margin-top:6px"><span>Move the camera</span><span>WASD or drag</span><span>Pause, speeds</span><span>Space, 1 to 4</span><span>Copy, move, remove</span><span>Z, M, X</span><span>Upgrade the selected building</span><span>U</span><span>Place several</span><span>hold Shift, or drag</span><span>Undo</span><span>Ctrl+Z</span><span>Turn a building while placing</span><span>F</span><span>Full screen</span><span>F11</span></div>`}</div></div>`);
   }
   m_views() {
@@ -16959,6 +16963,56 @@ function setVol(v) {
 function mood(s2, n) {
   season2 = s2;
   night = n;
+}
+// all of it is made from filtered noise and a few chirps, so there is nothing to download
+var amb = null;
+var ambVol = 0.4;
+function noiseLoop(type, freq, q) {
+  const n = ctx.sampleRate * 3, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+  let last2 = 0;
+  for (let i = 0; i < n; i++) {
+    const w = Math.random() * 2 - 1;
+    last2 = (last2 + 0.04 * w) / 1.04;
+    d[i] = type === "brown" ? last2 * 5 : w * 0.5;
+  }
+  // fade the ends into each other so the loop has no click
+  for (let i = 0; i < 4000; i++) d[i] = d[i] * (i / 4000) + d[n - 4000 + i] * (1 - i / 4000);
+  const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g2 = ctx.createGain();
+  src.buffer = buf;
+  src.loop = true;
+  src.loopEnd = (n - 4000) / ctx.sampleRate;
+  f.type = freq < 700 ? "lowpass" : "bandpass";
+  f.frequency.value = freq;
+  f.Q.value = q;
+  g2.gain.value = 0;
+  src.connect(f).connect(g2).connect(ctx.destination);
+  src.start();
+  return { g: g2, f };
+}
+// o: {rain, wind, fire, birds, night} each from 0 to 1
+function ambience(o, vol2) {
+  ambVol = vol2;
+  if (!on || ctx.state !== "running") return;
+  if (!amb) {
+    if (!vol2) return;
+    amb = { rain: noiseLoop("white", 1900, 0.4), wind: noiseLoop("brown", 420, 0.8), fire: noiseLoop("brown", 240, 0.3) };
+  }
+  const t2 = ctx.currentTime, k = document.hidden ? 0 : vol2;
+  amb.rain.g.gain.setTargetAtTime(o.rain * 0.16 * k, t2, 1.2);
+  amb.wind.g.gain.setTargetAtTime(o.wind * 0.5 * k, t2, 1.5);
+  amb.wind.f.frequency.setTargetAtTime(300 + 260 * Math.random() * o.wind, t2, 1);
+  amb.fire.g.gain.setTargetAtTime(o.fire * 0.22 * k, t2, 0.6);
+  if (!k) return;
+  const out = ctx.createGain();
+  out.gain.value = k;
+  out.connect(ctx.destination);
+  setTimeout(() => out.disconnect(), 4e3);
+  if (o.fire > 0.3 && Math.random() < 0.6) note(700 + Math.random() * 900, t2 + Math.random(), 0.03, 0.05 * o.fire, "square", out, 1e-3);
+  if (Math.random() < o.birds * 0.3) {
+    const f = 1900 + Math.random() * 1300, n = 2 + (Math.random() * 4 | 0);
+    for (let i = 0; i < n; i++) note(f * (1 + (i % 2 ? 0.16 : 0)), t2 + i * 0.13, 0.11, 0.028, "sine", out, 0.02);
+  }
+  if (Math.random() < o.night * 0.5) for (let i = 0; i < 4; i++) note(4100, t2 + i * 0.075, 0.05, 0.012, "sine", out, 0.01);
 }
 function note(f, t2, len, g2, type, out, a = 0.01) {
   const o = ctx.createOscillator(), e = ctx.createGain(), l = ctx.createBiquadFilter();
@@ -17691,7 +17745,7 @@ var IDLE = { k: "none" };
 var App = class {
   constructor() {
     this.extOff = JSON.parse(localStorage.getItem("km-extoff") || "{}");
-    this.opts = { music: 0.35, sfx: 0.5, cycle: true, weather: true, events: true, autoResearch: true, shadows: true, life: true, sharp: true, ...JSON.parse(localStorage.getItem("km-opts") || "{}") };
+    this.opts = { music: 0.35, sfx: 0.5, amb: 0.4, cycle: true, weather: true, events: true, autoResearch: true, shadows: true, life: true, sharp: true, ...JSON.parse(localStorage.getItem("km-opts") || "{}") };
     this.speed = 1;
     this.last = 1;
     this.mode = IDLE;
@@ -17775,6 +17829,10 @@ var App = class {
       setInterval(() => this.save(), 2e4);
       setInterval(() => this.ui.render(), 250);
       setInterval(() => deeds.check(this), 4e3);
+      setInterval(() => {
+        const g2 = this.g, v = this.view, sk2 = g2.x.skies && !g2.off.skies ? g2.x.skies.now?.id : "", h = g2.buildings.find((b) => b.type === "hearth"), p = h && v.px(h.x + 1, h.y + 1), near = p ? Math.max(0, 1 - Math.hypot(p[0] - innerWidth / 2, p[1] - innerHeight / 2) / Math.max(innerWidth, innerHeight)) : 0, quiet = !this.speed || this.busy ? 0.35 : 1;
+        ambience({ rain: (v.raining ? 1 : 0) * quiet, wind: ({ gale: 1, snow: 0.7, storm: 0.6 }[sk2] || (g2.season() === 3 ? 0.18 : 0.05)) * quiet, fire: near * Math.min(1, v.z / 4) * quiet, birds: v.night < 0.3 && g2.season() !== 3 && !v.raining ? quiet : 0, night: v.night > 0.6 && g2.season() !== 3 ? quiet : 0 }, this.opts.amb);
+      }, 900);
       this.input();
     }
   }
@@ -17782,7 +17840,8 @@ var App = class {
     if (!this.g.buildings.length || this.g.quiet || Q.has("demo") || Q.has("gallery")) return;
     const o = this.g.toJSON();
     o.savedAt = Date.now();
-    const ok = store.save(this.slot, JSON.stringify(o));
+    const text = JSON.stringify(o), ok = store.save(this.slot, text);
+    this.keepOld(text, o);
     if (!ok && !this.warned) {
       this.warned = 1;
       this.ui.toast("Saving failed. Export your save from the menu to be safe.", "bad");
@@ -18584,6 +18643,30 @@ var App = class {
     }
     ui.open("cityidle", { key: has3, err });
   }
+  olds(slot = this.slot) {
+    try {
+      return JSON.parse(localStorage.getItem(`km-old-${slot}`) || "[]");
+    } catch {
+      return [];
+    }
+  }
+  keepOld(text, o) {
+    const l = this.olds();
+    if (l[0] && l[0].seed === o.seed && o.time - l[0].time < 1800 && o.time >= l[0].time) return;
+    const at3 = Date.now();
+    try {
+      localStorage.setItem(`km-oldsave-${this.slot}-${at3}`, text);
+      const next2 = [{ at: at3, seed: o.seed, time: Math.round(o.time), name: o.name, pop: o.pop || 0, era: o.era }, ...l];
+      for (const q of next2.splice(3)) localStorage.removeItem(`km-oldsave-${this.slot}-${q.at}`);
+      localStorage.setItem(`km-old-${this.slot}`, JSON.stringify(next2));
+    } catch {
+      // no room: the save itself matters more than its copies
+      for (const q of l) localStorage.removeItem(`km-oldsave-${this.slot}-${q.at}`);
+      localStorage.removeItem(`km-old-${this.slot}`);
+      localStorage.removeItem(`km-oldsave-${this.slot}-${at3}`);
+      store.save(this.slot, text);
+    }
+  }
   spare() {
     if (this.spareM === void 0) this.spareM = this.meta(this.spareT ||= (() => {
       try {
@@ -18895,6 +18978,20 @@ var App = class {
         if (!navigator.canShare({ files: [f] })) return this.do("download");
         return navigator.share({ files: [f] }).catch(() => {
         });
+      }
+      case "goback": {
+        const t2 = localStorage.getItem(`km-oldsave-${this.slot}-${v}`);
+        if (!t2) return ui.toast("That copy is gone.", "bad");
+        try {
+          const old = Game.load(t2);
+          this.keepSpare();
+          this.adopt(old);
+          ui.close();
+          this.save();
+          return ui.toast("Back to the earlier save.", "good");
+        } catch {
+          return ui.toast("That copy could not be read.", "bad");
+        }
       }
       case "unspare": {
         const t2 = this.spareT;

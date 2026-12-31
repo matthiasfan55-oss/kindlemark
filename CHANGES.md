@@ -66,3 +66,9 @@ New files: `src/critters.js` (cats, butterflies, birds), `src/events.js` (twelve
 ## 10. The Big Pot
 
 New files: `src/ext/cook.js`, `src/ext/cook.view.js` (cookhouse, twenty recipes to find, meals for the whole town).
+
+## 11. Sound, earlier saves, broken positions
+
+- `src/audio.js`: `ambience()` (rain, wind, fire, birds, crickets) with its own volume
+- `src/main.js`: `keepOld()`, `olds()`: three earlier copies of each slot
+- `src/sim.js`: nothing can be placed without a position; saves the old version wrote that way are repaired on load. In the old version, tapping "Place here" before dragging saved the hearth with no position.
