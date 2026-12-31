@@ -143,3 +143,13 @@ table{border-collapse:collapse;width:100%}td,th{padding:5px 9px;text-align:right
 .phone td.why,.phone th:last-child:nth-child(6){display:none}
 
 .yr{position:relative}.sky{position:absolute;left:0;top:50%;width:30px;transform:translateY(-50%);display:grid;place-items:center;pointer-events:none}
+
+/* goals that lead somewhere, small map, stepping, pictures */
+.goal{cursor:pointer;border-radius:5px;margin:0 -6px;padding:5px 6px}.goal:hover{background:var(--lake2)}
+.pulse{animation:pulse 1s ease-in-out infinite alternate;outline:3px solid var(--ember)!important}@keyframes pulse{to{background:var(--lake3);outline-color:#fff3b0}}
+.steps{margin-left:auto;display:flex;gap:4px}.steps button{width:34px;padding:4px 0;font-size:18px;line-height:1}.touch .steps button{width:44px}.steps+.x{margin-left:0!important}
+#mini{position:fixed;right:12px;bottom:12px;width:148px;height:148px;z-index:3;border:3px solid var(--ink);border-radius:9px;overflow:hidden;cursor:crosshair;touch-action:none;background:var(--lake)}#mini[hidden]{display:none}#mini canvas{width:100%;height:100%;image-rendering:pixelated;display:block}#mini i{position:absolute;border:2px solid #fff;box-shadow:0 0 0 1px var(--ink);border-radius:2px;pointer-events:none}
+.busy #mini{opacity:.55}
+@media(max-width:1420px){#mini{width:120px;height:120px}}@media(max-width:1100px){#mini{bottom:168px;right:8px}.picked #mini{display:none}}
+@media(min-width:1101px) and (max-width:1420px){#bar{left:calc(50% - 66px);max-width:calc(100vw - 160px)}}
+.photo #top,.photo #nav,.photo #left,.photo #side,.photo #bar,.photo #dock,.photo #chip,.photo #mini,.photo #event{display:none!important}

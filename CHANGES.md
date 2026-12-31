@@ -36,3 +36,8 @@ Edited:
 New files: `src/ext/skies.js`, `src/ext/skies.view.js` (weather with forecasts, fires, falling stars, four buildings).
 
 Edited: `src/view.js` `weather()` follows the real weather; `src/ui.js` dial badge (`badge`, `seasonTip` hooks); `src/audio.js` thunder.
+
+## 4. Finding your way
+
+- `src/main.js`: `aim()` (press a goal and it shows you where to start), picture mode, save a picture
+- `src/ui.js`: `mini()` small map, `point()`/`pulsing()`, "Head for the next age" and "Clear queue" in Research, ‹ › to step through buildings of a kind
