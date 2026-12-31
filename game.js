@@ -378,6 +378,9 @@ var init_data = __esm({
       valley: { name: "River valley", desc: "Plenty of rich soil along one long river. A gentle start.", fx: {} },
       lakes: { name: "Lake country", desc: "Fish everywhere, but you will need bridges. Fishing +40%.", fx: { fish: 0.4 } },
       highland: { name: "Highlands", desc: "Stone and ore close by, little soil. Mines +30%, farms −20%.", fx: { mine: 0.3, farm: -0.2 } },
+      oasis: { name: "Dune sea", desc: "One green shore in a lot of sand. Few trees, long summers, busy caravans. Trade prices 25% better, homes burn 40% less wood.", fx: { trade: 0.25, warm: -0.4 } },
+      isles: { name: "Scattered isles", desc: "Little islands all the way to the edge. Paths over water join them up. Fishing +30%, ships 25% faster.", fx: { fish: 0.3, ship: 0.25 } },
+      caldera: { name: "The old caldera", desc: "A green bowl inside a ring of black rock. Rich soil and ore at the door, room for not much else. Mines +25%, farms +15%.", fx: { mine: 0.25, farm: 0.15 } },
       north: { name: "Northern coast", desc: "Long winters, warm hearts. Winter wood +50%, knowledge +25%.", fx: { warm: 0.5, know: 0.25 } }
     };
     SPECS = {
@@ -576,6 +579,11 @@ function makeMap(seed, land = "valley") {
     if (land === "lakes") water = water || noise(x / 8, y / 8, seed % 7919 + 3) > 0.63 && d > 0.16;
     if (land === "highland") water = water || noise(x / 9, y / 9, seed % 7919 + 3) > 0.8;
     if (land === "north") water = water || y < 10 + n * 14 || noise(x / 9, y / 9, seed % 7919 + 3) > 0.78;
+    if (land === "oasis") {
+      const ox = C2 + side * 9;
+      water = d + (n - 0.5) * 0.4 > 1.05 || Math.hypot((x - ox) / 5.5, (y - C2 + Math.sin(bend) * 5) / 9) + (n - 0.5) * 0.7 < 1;
+    }
+    if (land === "isles") water = d + (n - 0.5) * 0.5 > 1 || noise(x / 6.5, y / 6.5, seed % 7919 + 3) > 0.47 && d > 0.17;
     let k = T.GRASS;
     if (water) k = T.WATER;
     else {
@@ -583,6 +591,17 @@ function makeMap(seed, land = "valley") {
       if (h > (land === "highland" ? 0.6 : 0.7)) k = T.ROCK;
       else if (f > (land === "north" ? 0.5 : 0.54)) k = T.FOREST;
       else if (s2 > (land === "highland" ? 0.68 : land === "valley" ? 0.54 : 0.6)) k = T.FERTILE;
+    }
+    if (land === "oasis" && !water) {
+      // green near the water, sand beyond it
+      const gd = Math.hypot((x - C2 - side * 9) / 13, (y - C2 + Math.sin(bend) * 5) / 17) + (n - 0.5) * 0.5;
+      if (gd > 1 && (k === T.GRASS || k === T.FERTILE || k === T.FOREST && hash2(x, y, seed) > 0.12)) k = T.SAND;
+    }
+    if (land === "caldera" && !water) {
+      const rg = Math.abs(d + (n - 0.5) * 0.22 - 0.56), gap = Math.abs(Math.sin(Math.atan2(dy, dx) * 1.5 + bend)) < 0.22;
+      if (rg < 0.075 && !gap) k = T.ROCK;
+      else if (d < 0.5 && k === T.ROCK) k = T.GRASS;
+      else if (d < 0.5 && k === T.GRASS && fbm(x / 6 + 9, y / 6 + 9, seed % 2999) > 0.56) k = T.FERTILE;
     }
     t2[ix(x, y)] = k;
   }
@@ -5725,6 +5744,153 @@ var init_digs = __esm({
 });
 var DG_MOST = 24;
 
+// ../kindlemark-site-full/src/events.js
+// more callers at the gate. Same shape as the events of an expansion
+var evFood = (g2, n) => {
+  const c = {};
+  for (const f of FOODS) {
+    const x = Math.min(n, g2.stock(f));
+    if (x) {
+      c[f] = x;
+      n -= x;
+    }
+  }
+  return n > 0 ? null : c;
+};
+var evCoins = (g2, n) => Math.round(n * Math.pow(g2.era + 1, 1.7));
+var evSettle = (g2, n) => {
+  let k = n;
+  for (const b of g2.buildings) {
+    const h = BUILDINGS[b.type].house;
+    while (h && k && b.build <= 0 && b.n < h.cap) {
+      b.n++;
+      k--;
+    }
+  }
+  g2.say(k === n ? "No beds free. They move on." : `${n - k} of them stayed.`, "good");
+};
+var evPay = (g2, c) => g2.pay(c) ? null : `You need ${Object.keys(c).map((k) => `${c[k]} ${k === "coins" ? "coins" : GOODS[k].name.toLowerCase()}`).join(" and ")}.`;
+var MORE_EVENTS = [
+  { id: "ev_goat", title: "A goat on the roof", text: "Nobody knows whose goat. Nobody knows how.", a: ["Coax it down with berries", "Costs 8 berries, +8 happiness for 3 minutes"], b: ["It can stay up there", "The goat eats the thatch. All work +8% for 3 minutes, out of spite"], do: (g2, w) => {
+    if (w === "a") {
+      const e = evPay(g2, { berries: 8 });
+      if (e) return e;
+      g2.buff("The goat came down", { happy: 8 }, 180);
+    } else g2.buff("A goat to outdo", { prod: 0.08 }, 180);
+    return null;
+  } },
+  { id: "ev_cook", title: "Two cooks, one pot", text: "One says more salt. The other has left the building.", when: (g2) => (g2.pop || 0) > 20, a: ["Side with the salt", "People eat 20% less for 4 minutes"], b: ["Give them a pot each", "Costs 14 food, +12 happiness for 4 minutes"], do: (g2, w) => {
+    if (w === "a") {
+      g2.buff("Rather salty", { eat: -0.2 }, 240);
+      return null;
+    }
+    const c = evFood(g2, 14);
+    if (!c) return "You need 14 food in store.";
+    g2.pay(c);
+    g2.buff("Two good stews", { happy: 12 }, 240);
+    return null;
+  } },
+  { id: "ev_map", title: "A map with a hole in it", text: "The seller swears the hole is the interesting part.", when: (g2) => g2.era >= 1, a: ["Buy it", "Costs coins. It might be worth three times that"], b: ["Buy him lunch instead", "Costs 6 food, a little knowledge"], do: (g2, w) => {
+    if (w === "b") {
+      const c2 = evFood(g2, 6);
+      if (!c2) return "You need 6 food in store.";
+      g2.pay(c2);
+      g2.learn(Math.max(12, g2.kpRate));
+      return null;
+    }
+    const c = evCoins(g2, 15), e = evPay(g2, { coins: c });
+    if (e) return e;
+    if (g2.rand() < 0.55) {
+      g2.coins += c * 3;
+      g2.say(`The hole was the interesting part. +${c * 3} coins.`, "great");
+    } else g2.say("It was a map of a different valley. A nice one, though.", "info");
+    return null;
+  } },
+  { id: "ev_night", title: "Somebody sings at night", text: "Beautifully. At two in the morning.", when: (g2) => (g2.pop || 0) > 30, a: ["Ask for one more song", "+14 happiness and all work −8% for 3 minutes"], b: ["Ask for an early night", "All work +12% and happiness −5 for 3 minutes"], do: (g2, w) => {
+    g2.buff(w === "a" ? "One more song" : "An early night", w === "a" ? { happy: 14, prod: -0.08 } : { prod: 0.12, happy: -5 }, 180);
+    return null;
+  } },
+  { id: "ev_smith", title: "A smith between jobs", text: "She needs a fire and a roof for a day. She pays in tools.", when: (g2) => g2.era >= 1, a: ["Lend her the fire", "Costs 15 wood, gain 10 good tools"], b: ["Hire her for the town", "Costs coins, all work +15% for 4 minutes"], do: (g2, w) => {
+    const e = evPay(g2, w === "a" ? { wood: 15 } : { coins: evCoins(g2, 12) });
+    if (e) return e;
+    if (w === "a") g2.give({ [g2.era >= 4 ? "irontools" : g2.era >= 2 ? "bronzetools" : "stonetools"]: 10 });
+    else g2.buff("The visiting smith", { prod: 0.15 }, 240);
+    return null;
+  } },
+  { id: "ev_twins", title: "A cart full of cousins", text: "Eleven of them. They have heard good things.", when: (g2) => g2.pop > 40 && g2.beds > g2.pop, a: ["Make room", "Up to 8 of them settle if there are beds"], b: ["Feed them and wave", "Costs 12 food, settlers arrive 50% faster for 4 minutes"], do: (g2, w) => {
+    if (w === "a") {
+      evSettle(g2, 8);
+      return null;
+    }
+    const c = evFood(g2, 12);
+    if (!c) return "You need 12 food in store.";
+    g2.pay(c);
+    g2.buff("Word gets round", { immig: 0.5 }, 240);
+    return null;
+  } },
+  { id: "ev_rats", title: "Mice in the storehouse", text: "Very round mice.", when: (g2) => FOODS.reduce((a, f) => a + g2.stock(f), 0) > 80, a: ["Borrow every cat in town", "+6 happiness for 3 minutes. The cats are paid in fish: 6"], b: ["Let them have a corner", "Lose 15 food, foragers +20% for 3 minutes"], do: (g2, w) => {
+    if (w === "a") {
+      const e = evPay(g2, { fish: 6 });
+      if (e) return e;
+      g2.buff("Cats at work", { happy: 6 }, 180);
+      return null;
+    }
+    g2.pay(evFood(g2, 15) || {});
+    g2.buff("Everyone out picking", { forage: 0.2 }, 180);
+    return null;
+  } },
+  { id: "ev_paint", title: "A painter wants a wall", text: "Any wall. She has seen yours.", when: (g2) => g2.era >= 1, a: ["Give her the big one", "Costs 6 clay, +10 happiness for 5 minutes"], b: ["Sit for a portrait", "Gain coins from the people who come to look"], do: (g2, w) => {
+    if (w === "a") {
+      const e = evPay(g2, { clay: 6 });
+      if (e) return e;
+      g2.buff("The painted wall", { happy: 10 }, 300);
+    } else {
+      const c = evCoins(g2, 14);
+      g2.coins += c;
+      g2.say(`People came to laugh at the nose. +${c} coins.`, "good");
+    }
+    return null;
+  } },
+  { id: "ev_inspect", title: "An inspector of something", text: "He has a clipboard, and will not say what for.", when: (g2) => g2.era >= 3, a: ["Show him everything", "Taxes +40% for 4 minutes, happiness −4"], b: ["Show him the pub", "Costs 6 beer, trade prices 20% better for 4 minutes"], do: (g2, w) => {
+    if (w === "a") {
+      g2.buff("All in order", { tax: 0.4, happy: -4 }, 240);
+      return null;
+    }
+    const e = evPay(g2, { beer: 6 });
+    if (e) return e;
+    g2.buff("A friend with a clipboard", { trade: 0.2 }, 240);
+    return null;
+  } },
+  { id: "ev_engine", title: "It has started making a noise", text: "Not a bad noise. A new one.", when: (g2) => g2.era >= 4, a: ["Take it apart", "Knowledge worth two minutes of study"], b: ["Run it harder", "All work +20% and happiness −6 for 3 minutes"], do: (g2, w) => {
+    if (w === "a") g2.learn(Math.max(30, g2.kpRate * 2));
+    else g2.buff("Running hot", { prod: 0.2, happy: -6 }, 180);
+    return null;
+  } },
+  { id: "ev_letter", title: "A letter with no name on it", text: "It only says: thank you for the soup.", when: (g2) => (g2.pop || 0) > 25, a: ["Read it out at the hearth", "+12 happiness for 3 minutes"], b: ["Make more soup", "Costs 10 food, up to 3 people settle if there are beds"], do: (g2, w) => {
+    if (w === "a") {
+      g2.buff("Thank you for the soup", { happy: 12 }, 180);
+      return null;
+    }
+    const c = evFood(g2, 10);
+    if (!c) return "You need 10 food in store.";
+    g2.pay(c);
+    evSettle(g2, 3);
+    return null;
+  } },
+  { id: "ev_race", title: "A race around the valley", text: "On foot, by cart, or on anything with legs.", when: (g2) => g2.roadLevel() > 0, a: ["Clear the roads for it", "Carriers +35% for 3 minutes"], b: ["Take bets", "Costs coins, half a chance to double them"], do: (g2, w) => {
+    if (w === "a") {
+      g2.buff("Race day", { speed: 0.35 }, 180);
+      return null;
+    }
+    const c = evCoins(g2, 12), e = evPay(g2, { coins: c });
+    if (e) return e;
+    const win = g2.rand() < 0.5;
+    if (win) g2.coins += c * 2;
+    g2.say(win ? `Won by a nose, and by a pig. +${c * 2} coins.` : "The pig stopped for a nap within sight of the line.", win ? "good" : "info");
+    return null;
+  } }
+];
+
 // ../kindlemark-site-full/src/ext/index.js
 var EXTS, MODKEYS, own;
 var init_ext = __esm({
@@ -5742,6 +5908,7 @@ var init_ext = __esm({
     init_trials();
     EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, skies_default, digs_default, trials_default];
     MODKEYS = [];
+    EVENTS.push(...MORE_EVENTS);
     own = (kind, id, e) => {
       if (id in kind) throw new Error(`Expansion ${e.id}: "${id}" already exists`);
     };
@@ -15392,6 +15559,7 @@ var View = class {
     this.people(frac, dt);
     this.ships(dt);
     this.ext("frame", dt, frac);
+    critters.frame(this, g2, dt);
     this.list.sort((a, b) => a.y - b.y);
     const sh = this.opts.shadows;
     const on2 = (g2.pace ?? 1) > 0;
@@ -15987,7 +16155,7 @@ var UI = class {
 <div class="st" data-tip="water">${this.gi("water")}<b class="${ws < 30 ? "bad" : ""}">${ws > 900 ? this.phone ? "15m+" : "15+ min" : span2(ws)}</b></div>
 <div class="st" data-tip="coins">${this.coin()}<b>${num2(Math.floor(g2.coins))}</b><small class="o">+${num2(g2.taxRate || 0)}/min</small></div>
 <div class="st" data-tip="know">${this.spark()}<b>${num2(g2.kpRate)}</b><small class="o">/min</small></div>
-<div class="sp" role="group" aria-label="Speed">${[[0, "II"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"]].map(([v, l]) => btn("speed", v, l, sp === v ? "on" : "", `aria-label="${v ? `Speed ${v}` : "Pause"}"`)).join("")}</div>`);
+<div class="sp" role="group" aria-label="Speed">${[[0, "II"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"]].map(([v, l]) => btn("speed", v, l, sp === v ? "on" : "", `aria-label="${v ? `Speed ${v}` : "Pause"}"`)).join("")}<span class="mn">${btn("open", "menu", '<svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 5h16M3 11h16M3 17h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>', "", `aria-label="Menu" title="Menu${this.app.touch ? "" : " (Esc)"}"`)}</span></div>`);
   }
   // the whole valley in the corner. Press or drag on it to go there
   mini() {
@@ -16067,7 +16235,7 @@ var UI = class {
   }
   books() {
     const g2 = this.g, kp = Object.values(g2.keepers), docks = g2.buildings.some((b) => B4[b.type].chart);
-    return [["research", "Research", "R", !g2.research && g2.kpTotal > 0], ["goods", "Goods", "G"], g2.done.trade && ["trade", "Trade", "T", g2.contracts.some((c) => g2.stock(c.good) >= c.amt)], g2.slots() > 0 && ["council", "Council", "C", g2.edicts.length < g2.slots()], docks && ["charts", "Charts", "V", !!g2.relicPick || g2.ships("sea") > 0], kp.length && ["keepers", "Keepers", "K", kp.some((k) => !k.at)], (g2.era >= 3 || g2.legacy.cities > 0) && ["legacy", "Legacy", "L"], ...this.exts().filter((e) => e.book && (!e.book.show || e.book.show(g2, this.st(e)))).map((e) => [e.id, e.book.label, e.book.key, !!e.book.dot?.(g2, this.st(e))]), ["views", "Views", "O"], ["menu", "Menu", "Esc"]].filter(Boolean);
+    return [["research", "Research", "R", !g2.research && g2.kpTotal > 0], ["goods", "Goods", "G"], g2.done.trade && ["trade", "Trade", "T", g2.contracts.some((c) => g2.stock(c.good) >= c.amt)], g2.slots() > 0 && ["council", "Council", "C", g2.edicts.length < g2.slots()], docks && ["charts", "Charts", "V", !!g2.relicPick || g2.ships("sea") > 0], kp.length && ["keepers", "Keepers", "K", kp.some((k) => !k.at)], (g2.era >= 3 || g2.legacy.cities > 0) && ["legacy", "Legacy", "L"], ...this.exts().filter((e) => e.book && (!e.book.show || e.book.show(g2, this.st(e)))).map((e) => [e.id, e.book.label, e.book.key, !!e.book.dot?.(g2, this.st(e))]), ["views", "Views", "O"]].filter(Boolean);
   }
   left() {
     const g2 = this.g, t2 = g2.research && TECHS4[g2.research], adv = g2.advice(), goals2 = g2.goals();
@@ -16359,7 +16527,7 @@ var UI = class {
   m_menu() {
     const o = this.app.opts, tg = (k, l) => `<label for="o-${k}">${l}</label><input type="checkbox" id="o-${k}" data-c="opt" data-v="${k}" ${o[k] ? "checked" : ""}>`;
     return this.book("Menu", `<div class="two"><div class="menu"><h3>Cities</h3>${window.desk ? "" : `<p class="mute">${store.state || window.kmOffline || "Saved on this device only"}</p>`}${this.app.slots.map((s2) => `<div class="slot"><div class="grow"><b>${s2.meta ? esc(s2.meta.name) : "Empty"}</b><br><span class="mute">${s2.meta ? `${ERAS[s2.meta.era].name}, ${s2.meta.pop} people` : ""}</span></div>${s2.id === this.app.slot ? '<span class="good">playing</span>' : btn("slot", s2.id, s2.meta ? "Play" : "Start here")}</div>`).join("")}<div class="row" style="flex-wrap:wrap">${btn("open", "new", "New city in this slot")}${btn("export", "", "Export save")}${btn("import", "", "Import save")}${window.desk ? btn("saves", "", "Open saves folder") : ""}</div>${btn("open", "cityidle", "Bring in a City Idle save")}${btn("open", "deeds", `Deeds and hearth colours (${deeds.count()} of ${DEEDS.length})`)}${window.kmUpdate ? btn("reload", "", "New version ready: reload now", "go") : ""}${this.app.spare() ? btn("unspare", "", `Bring back ${esc(this.app.spare().name)}, replaced earlier`) : ""}</div>
-<div><h3>Settings</h3><div class="set" style="margin:8px 0 14px"><label for="v1">Music</label><input type="range" id="v1" min="0" max="1" step=".05" value="${o.music}" data-c="vol" data-v="music"><label for="v2">Effects</label><input type="range" id="v2" min="0" max="1" step=".05" value="${o.sfx}" data-c="vol" data-v="sfx">${tg("cycle", "Day and night")}${tg("weather", "Rain and snow")}${tg("events", "Visitors and events")}${tg("autoResearch", "Pick the next study when the queue is empty")}${tg("shadows", "Shadows")}</div>
+<div><h3>Settings</h3><div class="set" style="margin:8px 0 14px"><label for="v1">Music</label><input type="range" id="v1" min="0" max="1" step=".05" value="${o.music}" data-c="vol" data-v="music"><label for="v2">Effects</label><input type="range" id="v2" min="0" max="1" step=".05" value="${o.sfx}" data-c="vol" data-v="sfx">${tg("cycle", "Day and night")}${tg("weather", "Rain and snow")}${tg("events", "Visitors and events")}${tg("autoResearch", "Pick the next study when the queue is empty")}${tg("shadows", "Shadows")}${tg("life", "Cats, birds and butterflies")}</div>
 ${this.app.touch ? `<h3>Controls</h3><div class="fx mute" style="margin-top:6px"><span>Move the map</span><span>one finger</span><span>Zoom</span><span>pinch</span><span>Place a building</span><span>drag anywhere, then Place</span><span>Draw paths</span><span>one finger draws, two move</span><span>What a number means</span><span>tap it</span></div>` : `<h3>Keys</h3><div class="fx mute" style="margin-top:6px"><span>Move the camera</span><span>WASD or drag</span><span>Pause, speeds</span><span>Space, 1 to 4</span><span>Copy, move, remove</span><span>Z, M, X</span><span>Upgrade the selected building</span><span>U</span><span>Place several</span><span>hold Shift, or drag</span><span>Undo</span><span>Ctrl+Z</span><span>Turn a building while placing</span><span>F</span><span>Full screen</span><span>F11</span></div>`}</div></div>`);
   }
   m_views() {
@@ -16488,6 +16656,91 @@ function play(k) {
   } }[k] || (() => {
   }))();
 }
+
+// ../kindlemark-site-full/src/critters.js
+// small life that means nothing and asks for nothing: cats, butterflies, birds
+var crCat = (i, k) => fkPic(`cat${i % 5}${k}`, 20, 15, (p) => {
+  const [a, b, w] = [[C.autumn[3], C.autumn[1], C.plaster[5]], [C.coal[3], C.coal[1], C.coal[3]], [C.stone[4], C.stone[2], C.plaster[5]], [C.plaster[5], C.plaster[3], C.autumn[3]], [C.wood[3], C.wood[1], C.sand[4]]][i % 5];
+  const sit = ["..........a.a.", "..........aaa.", ".........akaka", ".........aawaa", ".........aaaa.", "........aaww..", ".......aabww..", "......aabaaw..", "..b..aaabaaw..", ".b...aaaaaaa..", ".bb..aababab..", "..bbbaaawaaw.."], walk = [["b.........a.a.", "b.........aaa.", ".b.......akaka", "..aaaaaaaaawaa", "..aabaabaaaaa.", "..aabaabaaaw..", "..aaaaaaaaa...", "..a.a...a.a...", ".aa.a...a.aa.."], ["..........a.a.", "bb........aaa.", "..b......akaka", "..aaaaaaaaawaa", "..aabaabaaaaa.", "..aabaabaaaw..", "..aaaaaaaaa...", "...aa...aa....", "...aa...aa...."]], nap = ["......aaaa....", "....aabaabaa..", "...aabaabaaaa.", "..baaaaaaakka.", "..bbbbaaaawaa.", "...bbbbbbbbb.."];
+  const rows = k === "s" ? sit : k === "z" ? nap : walk[k];
+  p.stamp(3, 14 - rows.length, rows, { a, b, w, k: k === "z" ? b : C.leaf[5] });
+});
+var crFly = (i, f) => fkPic(`fly${i % 4}${f}`, 9, 9, (p) => {
+  const r = [C.gold, C.pink, C.blue, C.plaster][i % 4];
+  p.stamp(1, 2, f ? ["a.....a", "aba.aba", "aabkbaa", ".abkba.", "..a.a.."] : ["..a.a..", "..akba.", "..aka..", "..aka..", "..a.a.."], { a: r[4], b: r[3], k: C.coal[1] });
+}, false);
+var crBird = (f) => fkPic("bird" + f, 13, 9, (p) => p.stamp(1, 1, [["w.........w", ".ww.....ww.", "..www.www..", "....www....", ".....w....."], ["...........", "...........", ".www...www.", "w..wwwww..w", ".....w....."], ["...........", "....www....", "..wwwwwww..", ".ww.....ww.", "w.........w"]][f], { w: C.plaster[5] }), false);
+var critters = {
+  frame(v, g2, dt) {
+    if (v.opts.life === false || v.z < 2) return;
+    const s2 = this.g === g2 ? this : Object.assign(this, { g: g2, cats: [], flies: [], birds: null, next: 5 }), go = (g2.pace ?? 1) > 0 ? dt : 0, near = (x, y) => x > v.left - 60 && y > v.top - 60 && x < v.left + v.W + 60 && y < v.top + v.H + 60;
+    // cats turn up as the town grows, and keep to the homes
+    const want = Math.min(10, Math.floor((g2.pop || 0) / 18));
+    if (s2.cats.length < want) {
+      const h = g2.buildings.filter((b) => b.n > 0);
+      if (h.length) {
+        const b = h[Math.random() * h.length | 0];
+        s2.cats.push({ i: Math.random() * 99 | 0, x: b.x * 32 + b.w * 16, y: (b.y + b.h) * 32 + 9, t: Math.random() * 8, k: "s", at: b.id });
+      }
+    }
+    for (const c of s2.cats) {
+      c.t -= go;
+      if (c.k === "w") {
+        const dx = c.tx - c.x, dy = c.ty - c.y, d = Math.hypot(dx, dy);
+        if (d < 2) {
+          c.k = Math.random() < 0.45 ? "z" : "s";
+          c.t = 6 + Math.random() * 16;
+        } else {
+          c.x += dx / d * go * 20;
+          c.y += dy / d * go * 20;
+          c.left = dx < 0;
+        }
+      } else if (c.t <= 0) {
+        const l = g2.buildings.filter((b) => b.n > 0 && Math.hypot(b.x * 32 - c.x, b.y * 32 - c.y) < 260), b = l[Math.random() * l.length | 0];
+        c.t = 5;
+        if (b) {
+          c.tx = b.x * 32 + 6 + Math.random() * (b.w * 32 - 12);
+          c.ty = (b.y + b.h) * 32 + 5 + Math.random() * 8;
+          c.k = "w";
+        }
+      }
+      if (near(c.x, c.y)) v.put(crCat(c.i, c.k === "w" ? Math.floor(v.clock * 6) % 2 : c.k), c.x, c.y, { flip: c.left });
+    }
+    // butterflies over open ground, not in winter
+    if (g2.season() !== 3 && v.night < 0.3) {
+      while (s2.flies.length < 7) s2.flies.push({ i: Math.random() * 9 | 0, x: v.left + Math.random() * v.W, y: v.top + Math.random() * v.H, a: Math.random() * 6 });
+      for (const q of s2.flies) {
+        q.a += (Math.random() - 0.5) * go * 9;
+        q.x += Math.cos(q.a) * go * 16;
+        q.y += Math.sin(q.a) * go * 12;
+        if (!near(q.x, q.y)) {
+          q.x = v.left + Math.random() * v.W;
+          q.y = v.top + Math.random() * v.H;
+        }
+        v.put(crFly(q.i, Math.floor(v.clock * 9 + q.i) % 2), q.x, q.y, { dy: -18 - Math.round(Math.sin(v.clock * 5 + q.i) * 3), ns: 1 });
+      }
+    }
+    // now and then a flock goes over
+    s2.next -= go;
+    if (!s2.birds && s2.next <= 0) {
+      const right = Math.random() < 0.5;
+      s2.birds = { x: right ? v.left - 80 : v.left + v.W + 80, y: v.top + v.H * (0.1 + Math.random() * 0.7), d: right ? 1 : -1, n: 4 + (Math.random() * 5 | 0) };
+    }
+    if (s2.birds) {
+      const q = s2.birds;
+      q.x += q.d * go * 62;
+      q.y -= go * 6;
+      for (let i = 0; i < q.n; i++) {
+        const r = (i + 1) >> 1, x = q.x - q.d * r * 15, y = q.y + (i % 2 ? 1 : -1) * r * 9;
+        v.put(crBird([0, 1, 2, 1][Math.floor(v.clock * 7 + i * 1.3) % 4]), x, y + 460, { dy: -460, ns: 1 });
+      }
+      if (q.x < v.left - 200 || q.x > v.left + v.W + 200) {
+        s2.birds = null;
+        s2.next = 25 + Math.random() * 40;
+      }
+    }
+  }
+};
 
 // ../kindlemark-site-full/src/deeds.js
 // things worth remembering, kept across every city on this device
@@ -17056,7 +17309,7 @@ var IDLE = { k: "none" };
 var App = class {
   constructor() {
     this.extOff = JSON.parse(localStorage.getItem("km-extoff") || "{}");
-    this.opts = { music: 0.35, sfx: 0.5, cycle: true, weather: true, events: true, autoResearch: true, shadows: true, sharp: true, ...JSON.parse(localStorage.getItem("km-opts") || "{}") };
+    this.opts = { music: 0.35, sfx: 0.5, cycle: true, weather: true, events: true, autoResearch: true, shadows: true, life: true, sharp: true, ...JSON.parse(localStorage.getItem("km-opts") || "{}") };
     this.speed = 1;
     this.last = 1;
     this.mode = IDLE;
@@ -17847,6 +18100,7 @@ var App = class {
     this.view.opts.weather = o.weather;
     this.view.opts.shadows = o.shadows;
     this.view.opts.flame = o.flame || 0;
+    this.view.opts.life = o.life;
     Object.assign(this.g.options, { events: o.events, autoResearch: o.autoResearch });
   }
   async cityIdle(how) {

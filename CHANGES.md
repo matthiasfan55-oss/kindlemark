@@ -49,3 +49,7 @@ New files: `src/ext/digs.js`, `src/ext/digs.view.js` (mounds to dig out square b
 ## 6. Deeper study, deeds, hearth colours
 
 New file: `src/deeds.js`. Edited: `src/data.js` (`deep_*` techs with `again`), `src/sim.js` (`techCost()`, `deep`), `src/view.js` (hearth picture uses the chosen colour).
+
+## 7. Lands, callers, small life
+
+New files: `src/critters.js` (cats, butterflies, birds), `src/events.js` (twelve events). Edited: `src/data.js` and `src/world.js` (Dune sea, Scattered isles, The old caldera; the four old lands make exactly the same maps as before), `src/ui.js` (Menu button in the top bar).
