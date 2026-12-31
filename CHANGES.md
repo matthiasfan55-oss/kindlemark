@@ -82,3 +82,13 @@ New files: `src/ext/cook.js`, `src/ext/cook.view.js` (cookhouse, twenty recipes 
 ## 13. Blueprints
 
 `src/main.js` `prints()`, `savePrint()`, `fits()`, `stamp()`; `src/ui.js` `m_prints()`; `src/view.js` draws the ghost block. Saved with the Area tool, kept in `localStorage` under `km-prints`.
+
+## 14. Districts
+
+New files: `src/ext/quarters.js`, `src/ext/quarters.view.js` (workplaces of a kind that stand together get a name, a bonus and a charter). Also a Districts map view in `src/main.js` `setView()` and `src/ui.js` `m_views()`.
+
+## 15. Comfort, and what a building does
+
+- `src/ui.js` `about()`: what a building does, what it uses and makes, its workers and its cost. Shown while placing it and when a standing one is selected
+- `src/main.js`: Text size and Save battery in the menu
+- `src/touch.js`: press and hold a building to move it, two-finger tap takes back a path, double tap open ground to zoom in

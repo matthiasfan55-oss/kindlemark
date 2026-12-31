@@ -4152,7 +4152,7 @@ var init_trials = __esm({
     ({ MAP: N3, T: T4, BUILDINGS: B2, TECHS: TECHS2, FOODS: FOODS2 } = data_exports);
     EMBERS = [0, 1, 1, 2];
     MEDAL = ["No medal", "Bronze", "Silver", "Gold"];
-    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street", "skies", "digs", "cook"];
+    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street", "skies", "digs", "cook", "quarters"];
     GATHER = ["forager", "fishery", "farm", "woodcutter", "forester", "quarry", "claypit", "coppermine", "tinmine", "ironmine", "coalmine"];
     TWISTS = {
       winters: { say: "Three winters a year: spring, then winter, winter, winter." },
@@ -6094,6 +6094,169 @@ var init_cook = __esm({
   }
 });
 
+// ../kindlemark-site-full/src/ext/quarters.js
+var QT, QT_ED, QT_MIN, quarters_default;
+function qtLevel(n) {
+  return n >= 10 ? 3 : n >= 6 ? 2 : n >= QT_MIN ? 1 : 0;
+}
+function qtBonus(n) {
+  return [0, 0.06, 0.1, 0.14][qtLevel(n)];
+}
+// workplaces of one kind that stand within three tiles of each other, worked out again only when something is built or moved
+function qtFind(g2, st) {
+  const l = g2.buildings.filter((b) => b.build <= 0 && b.type !== "hearth"), key = g2.version * 1e4 + l.length;
+  if (g2.qtKey === key && g2.qtBy) return g2.qtBy;
+  g2.qtKey = key;
+  const by = /* @__PURE__ */ new Map(), was = st.q, now = [];
+  for (const k in QT) {
+    const left = new Set(l.filter((b) => QT[k].types.includes(b.type)));
+    while (left.size) {
+      const a = left.values().next().value, got = [a];
+      left.delete(a);
+      for (let i = 0; i < got.length; i++) for (const o of left) {
+        const b = got[i], dx = Math.max(o.x - b.x - b.w, b.x - o.x - o.w), dy = Math.max(o.y - b.y - b.h, b.y - o.y - o.h);
+        if (dx <= 3 && dy <= 3) {
+          left.delete(o);
+          got.push(o);
+        }
+      }
+      if (got.length >= QT_MIN && new Set(got.map((b) => b.type)).size >= 2) now.push({ kind: k, ids: got.map((b) => b.id) });
+    }
+  }
+  // a district keeps its name and its charter as buildings come and go
+  now.sort((a, b) => b.ids.length - a.ids.length);
+  const used = /* @__PURE__ */ new Set(), fresh = [];
+  for (const q of now) {
+    const s2 = new Set(q.ids);
+    let best2 = null, bn = 0;
+    for (const o of was) if (o.kind === q.kind && !used.has(o)) {
+      const n = o.ids.filter((i) => s2.has(i)).length;
+      if (n > bn) {
+        bn = n;
+        best2 = o;
+      }
+    }
+    if (best2) {
+      used.add(best2);
+      q.name = best2.name;
+      q.ed = best2.ed;
+    } else {
+      const names = QT[q.kind].names, taken = [...was, ...now].map((o) => o.name);
+      q.name = names.find((n) => !taken.includes(n)) || `${names[st.made % names.length]} ${st.made + 1}`;
+      q.ed = "";
+      st.made++;
+      fresh.push(q);
+    }
+    for (const i of q.ids) by.set(i, q);
+  }
+  st.q = now;
+  g2.qtBy = by;
+  for (const q of fresh) if (!g2.quiet && !st.first) g2.say(`${q.name} is a district now: ${QT[q.kind].name.toLowerCase()}, ${Math.round(qtBonus(q.ids.length) * 100)}% faster.`, "good", q.ids[0]);
+  st.first = 0;
+  return by;
+}
+function qtMid(g2, q) {
+  let x = 0, y = 0, n = 0;
+  for (const i of q.ids) {
+    const b = g2.byId.get(i);
+    if (!b) continue;
+    x += b.x + b.w / 2;
+    y += b.y + b.h / 2;
+    n++;
+  }
+  return n ? [x / n, y / n] : null;
+}
+var init_quarters = __esm({
+  "../kindlemark-site-full/src/ext/quarters.js"() {
+    init_data();
+    QT_MIN = 4;
+    QT = {
+      field: { name: "Farmland", hex: "#d8e05a", rgb: [216, 224, 90], types: ["farm", "forager", "pasture", "fk_orchard", "fk_hives", "forester", "greenhouse"], names: ["Barley End", "The Furrows", "Larkfield", "Honeyacre", "Long Meadow", "Scarecrow Hill"] },
+      dig: { name: "Diggings", hex: "#c99a6a", rgb: [201, 154, 106], types: ["quarry", "claypit", "coppermine", "tinmine", "ironmine", "coalmine"], names: ["The Pits", "Pickaxe Row", "Hollowstone", "Dusty Side", "Lower Seam", "Echo Bank"] },
+      smith: { name: "Smithies", hex: "#ff8a5a", rgb: [255, 138, 90], types: ["charcoal", "brickworks", "smelter", "bronzesmith", "ironworks", "ironsmith", "glassworks", "steelmill", "toolworks", "engineworks", "powerhouse", "wireworks"], names: ["Sootgate", "The Clang", "Embertown", "Anvil Yard", "Smokeside", "Hammer Cross"] },
+      craft: { name: "Craft lanes", hex: "#f0a0dc", rgb: [240, 160, 220], types: ["toolmaker", "potter", "weaver", "papermill", "sawmill", "bakery", "brewery"], names: ["Threadneedle", "Spindle Lane", "The Shuttles", "Crumb Street", "Potters’ Turn", "Sawdust Row"] },
+      book: { name: "Scholars’ quarter", hex: "#8fd3ea", rgb: [143, 211, 234], types: ["storycircle", "school", "library", "university", "lab", "starhall"], names: ["Inkwell", "The Quiet Streets", "Candle Court", "Pagesend", "Owlgate", "Question Hill"] }
+    };
+    QT_ED = {
+      fast: ["Long hours", "8% faster again"],
+      kind: ["Open gates", "+4 happiness in homes within six tiles"],
+      wise: ["Apprentices", "knowledge +2%"]
+    };
+    const big = (st) => Math.max(0, ...st.q.map((q) => q.ids.length));
+    quarters_default = {
+      id: "quarters",
+      name: "Districts",
+      blurb: "Put four workplaces of a kind side by side and they become a district, with a name, a bonus and a charter to choose.",
+      content: {
+        goals: [
+          { id: "qt_one", text: "Found a district", hint: "Put four workplaces of a kind within three tiles of each other, with at least two different trades. Clay pits and stonecutters, say.", give: { coins: 60 }, test: (g2) => [Math.min(1, g2.x.quarters.q.length), 1], when: (g2) => g2.era >= 1 },
+          { id: "qt_charter", text: "Give a district its charter", hint: "A district of six can have one. Open Districts.", give: { coins: 150 }, test: (g2) => [Math.min(1, g2.x.quarters.q.filter((q) => q.ed).length), 1], when: (g2) => !!g2.goalsDone.qt_one },
+          { id: "qt_all", text: "Have all five kinds of district", give: { coins: 900 }, test: (g2) => [new Set(g2.x.quarters.q.map((q) => q.kind)).size, 5], when: (g2) => !!g2.goalsDone.qt_charter && g2.era >= 3 },
+          { id: "qt_ten", text: "Grow a district to 10 workplaces", give: { coins: 500 }, test: (g2) => [big(g2.x.quarters), 10], when: (g2) => !!g2.goalsDone.qt_charter }
+        ]
+      },
+      init: () => ({ q: [], made: 0, first: 1 }),
+      second(g2, st) {
+        qtFind(g2, st);
+      },
+      mods(g2, st, add) {
+        const n = st.q.filter((q) => q.ed === "wise" && qtLevel(q.ids.length) > 1).length;
+        if (n) add({ know: 0.02 * n });
+      },
+      rate(g2, st, b, x) {
+        const q = g2.qtBy?.get(b.id);
+        if (q) x(1 + qtBonus(q.ids.length) + (q.ed === "fast" && qtLevel(q.ids.length) > 1 ? 0.08 : 0), `${q.name}, a district`);
+      },
+      home(g2, st, b, put) {
+        const [cx, cy] = g2.center(b);
+        for (const q of st.q) if (q.ed === "kind" && qtLevel(q.ids.length) > 1 && q.ids.some((i) => {
+          const o = g2.byId.get(i);
+          if (!o) return false;
+          const [x, y] = g2.center(o);
+          return Math.hypot(x - cx, y - cy) <= 6;
+        })) return put(4, `${q.name} has open gates`);
+      },
+      inspect(ui, g2, st, b) {
+        const q = g2.qtBy?.get(b.id);
+        return q ? `<section><div class="row"><span class="grow">Part of <b>${ui.kit.esc(q.name)}</b>, ${q.ids.length} workplaces</span>${ui.kit.btn("open", "quarters", "District")}</div></section>` : "";
+      },
+      book: {
+        label: "Districts",
+        key: "6",
+        title: "Districts",
+        show: (g2, st) => st.q.length > 0,
+        dot: (g2, st) => st.q.some((q) => !q.ed && qtLevel(q.ids.length) > 1),
+        side: (ui) => ui.kit.btn("view", "quarters", "Show on the map"),
+        html(ui, g2, st) {
+          const { btn: btn2, esc: esc3 } = ui.kit;
+          qtFind(g2, st);
+          const cards = st.q.map((q, i) => {
+            const n = q.ids.length, L = qtLevel(n), next2 = L === 1 ? 6 : L === 2 ? 10 : 0;
+            return `<div class="card" style="border-left:5px solid ${QT[q.kind].hex}"><div class="row"><div class="grow"><input type="text" value="${esc3(q.name)}" maxlength="22" data-c="x-quarters" data-v="name:${i}" aria-label="District name" style="width:100%"><small class="mute">${QT[q.kind].name}, ${n} workplaces</small></div>${btn2("goto", q.ids[0], "Go")}</div><span class="good">Everything here is ${Math.round(qtBonus(n) * 100)}% faster</span>${next2 ? `<span class="mute">${Math.round(qtBonus(next2) * 100)}% at ${next2} workplaces${L === 1 ? ", and a charter" : ""}</span>` : ""}${L > 1 ? `<div class="menu">${Object.keys(QT_ED).map((k) => btn2("x-quarters", `charter:${i}:${k}`, `<b>${QT_ED[k][0]}</b><br><small>${QT_ED[k][1]}</small>`, q.ed === k ? "on" : "")).join("")}</div>` : ""}</div>`;
+          }).join("");
+          const have = new Set(st.q.map((q) => q.kind));
+          return `${st.q.length ? `<div class="cards">${cards}</div>` : ""}<h3 style="margin:16px 0 6px">How to found one</h3><p class="mute">Four workplaces within three tiles of each other, of at least two trades from the same row.</p><div class="menu" style="margin-top:8px">${Object.keys(QT).map((k) => `<div class="slot"><div class="grow"><b style="color:${QT[k].hex}">${QT[k].name}</b>${have.has(k) ? ' <span class="good">founded</span>' : ""}<br><span class="mute">${QT[k].types.filter((t2) => BUILDINGS[t2] && g2.unlocked(t2)).map((t2) => BUILDINGS[t2].name).join(", ") || "Nothing you can build yet"}</span></div></div>`).join("")}</div>`;
+        }
+      },
+      actions: {
+        charter(app2, g2, st, i, k) {
+          const q = st.q[+i];
+          if (!q || !QT_ED[k]) return;
+          q.ed = q.ed === k ? "" : k;
+        },
+        name(app2, g2, st, i, v) {
+          const q = st.q[+i], n = String(v || "").trim().slice(0, 22);
+          if (q && n) q.name = n;
+        }
+      },
+      change(app2, g2, st, v, e) {
+        const [act, i] = v.split(":");
+        if (act === "name") quarters_default.actions.name(app2, g2, st, i, e.value);
+      }
+    };
+  }
+});
+
 // ../kindlemark-site-full/src/ext/index.js
 var EXTS, MODKEYS, own;
 var init_ext = __esm({
@@ -6109,8 +6272,9 @@ var init_ext = __esm({
     init_skies();
     init_digs();
     init_cook();
+    init_quarters();
     init_trials();
-    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, skies_default, digs_default, cook_default, trials_default];
+    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, skies_default, digs_default, cook_default, quarters_default, trials_default];
     MODKEYS = [];
     EVENTS.push(...MORE_EVENTS);
     own = (kind, id, e) => {
@@ -15088,8 +15252,34 @@ var cook_view_default = {
   }
 };
 
+// ../kindlemark-site-full/src/ext/quarters.view.js
+init_quarters();
+var quarters_view_default = {
+  sprites: {},
+  goods: {},
+  over(v, g2, st, xv, c, L, Tp) {
+    if (v.app?.view_ !== "quarters") return;
+    c.save();
+    c.font = `600 ${Math.max(11, Math.round(24 / Math.max(1, v.z / v.dpr)))}px Georgia,serif`;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.lineJoin = "round";
+    for (const q of st.q) {
+      const m = qtMid(g2, q);
+      if (!m) continue;
+      const x = Math.round(m[0] * TILE - L), y = Math.round(m[1] * TILE - Tp);
+      c.lineWidth = 5;
+      c.strokeStyle = "#0f262c";
+      c.strokeText(q.name, x, y);
+      c.fillStyle = QT[q.kind].hex;
+      c.fillText(q.name, x, y);
+    }
+    c.restore();
+  }
+};
+
 // ../kindlemark-site-full/src/ext/index.view.js
-var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, skies: skies_view_default, digs: digs_view_default, cook: cook_view_default, trials: trials_view_default };
+var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, skies: skies_view_default, digs: digs_view_default, cook: cook_view_default, quarters: quarters_view_default, trials: trials_view_default };
 
 // ../kindlemark-site-full/src/view.js
 var { MAP: N8, T: T6, BUILDINGS: BUILDINGS4, TICK: TICK4 } = data_exports;
@@ -16593,6 +16783,7 @@ var UI = class {
   }
   nav() {
     const n = this.books();
+    $("#nav").classList.toggle("many", n.length > 13);
     this.set("#nav", this.app.sel && !this.phone ? "" : n.map(([a, l, k, dot]) => btn("open", a, `<span>${l}${dot ? ' <span class="dot">●</span>' : ""}</span><kbd>${k}</kbd>`)).join(""));
   }
   books() {
@@ -16653,7 +16844,7 @@ var UI = class {
     }
     e.hidden = false;
     const d = B4[b.type], [sv, st] = g2.explain(b);
-    let h = `<div class="hd">${this.bi(b.type)}<div><h3>${esc(d.name)}</h3><span class="mute">${g2.canUp(b) || b.lvl > 1 ? `Level ${b.lvl}${b.spec ? `, ${SPECS[b.spec].name.toLowerCase()}` : ""}` : d.house ? `${b.n} of ${d.house.cap} living here` : ""}</span></div>${g2.buildings.some((q) => q !== b && q.type === b.type) ? `<span class="steps">${btn("step", -1, "‹", "", 'aria-label="Previous one like this"')}${btn("step", 1, "›", "", 'aria-label="Next one like this"')}</span>` : ""}<button class="x" data-a="close" aria-label="Close">×</button></div><section><p class="say ${sv}">${esc(this.say(st))}</p></section>`;
+    let h = `<div class="hd">${this.bi(b.type)}<div><h3>${esc(d.name)}</h3><span class="mute">${g2.canUp(b) || b.lvl > 1 ? `Level ${b.lvl}${b.spec ? `, ${SPECS[b.spec].name.toLowerCase()}` : ""}` : d.house ? `${b.n} of ${d.house.cap} living here` : ""}</span></div>${g2.buildings.some((q) => q !== b && q.type === b.type) ? `<span class="steps">${btn("step", -1, "‹", "", 'aria-label="Previous one like this"')}${btn("step", 1, "›", "", 'aria-label="Next one like this"')}</span>` : ""}<button class="x" data-a="close" aria-label="Close">×</button></div><section><p class="say ${sv}">${esc(this.say(st))}</p></section><section>${this.about(b.type, { built: 1 })}</section>`;
     for (const e2 of this.exts()) if (e2.first && b.build <= 0) h += e2.first(this, g2, this.st(e2), b) || "";
     const same = g2.buildings.filter((q) => q.type === b.type), many = same.length > 1;
     if (d.house) {
@@ -16712,7 +16903,7 @@ var UI = class {
   }
   m_news() {
     const t2 = this.app.touch, it = (pic, h, p) => `<div class="slot">${pic}<div class="grow"><b>${h}</b><br><span class="mute">${p}</span></div></div>`, pb = (k) => this.bi(k).replace('alt=""', 'alt="" class="ti big"');
-    return this.book("What is new", `<div class="menu">${it(pb("fk_common"), "Townsfolk", "Families with wishes and stories. Look for speech bubbles over homes.")}${it(pb("sk_vane"), "Skies", "Storms to get ready for, fires to put out, stars to catch.")}${it(pb("dg_museum"), "Old Ground", "Dig up 24 old things and put them in a museum.")}${it(pb("ck_house"), "The Big Pot", "Put three things in a pot. Twenty recipes to find.")}${it(pb("st_fountain"), "Street life", "Twelve decorations, in their own Decor tab.")}${it(pb("storehouse"), "Plans", `Place something you cannot afford yet, and it starts when the materials are in.`)}${it(pb("tent"), "Easier to run", `${t2 ? "Tap" : "Click"} a goal to be shown where to start. Use Area to move or upgrade a whole block. ${t2 ? "Tap" : "Click"} any row in Goods to see what makes it.`)}</div><p class="mute" style="margin-top:10px">Your city is as you left it. New things to study are in Research.</p><p style="margin-top:12px">${btn("close-book", "", "Back to the city", "go")}</p>`, { sm: 1 });
+    return this.book("What is new", `<div class="menu">${it(pb("potter"), "Districts", "Four workplaces of a kind side by side get a name and a bonus. Bigger ones get a charter.")}${it(pb("sawmill"), "Blueprints", "Box a block with Area, save it, and stamp it down again anywhere.")}${it(pb("fk_common"), "Townsfolk", "Families with wishes and stories. Look for speech bubbles over homes.")}${it(pb("sk_vane"), "Skies", "Storms to get ready for, fires to put out, stars to catch.")}${it(pb("dg_museum"), "Old Ground", "Dig up 24 old things and put them in a museum.")}${it(pb("ck_house"), "The Big Pot", "Put three things in a pot. Twenty recipes to find.")}${it(pb("st_fountain"), "Street life", "Twelve decorations, in their own Decor tab.")}${it(pb("storehouse"), "Plans", `Place something you cannot afford yet, and it starts when the materials are in.`)}${it(pb("tent"), "Easier to run", `${t2 ? "Tap" : "Click"} a goal to be shown where to start. Use Area to move or upgrade a whole block. ${t2 ? "Tap" : "Click"} any row in Goods to see what makes it.`)}</div><p class="mute" style="margin-top:10px">Your city is as you left it. New things to study are in Research.</p><p style="margin-top:12px">${btn("close-book", "", "Back to the city", "go")}</p>`, { sm: 1 });
   }
   m_guide() {
     const t2 = this.app.touch, tap = t2 ? "Tap" : "Click", sec = (h, l) => `<div class="card"><h3>${h}</h3>${l.map((x) => `<span>${x}</span>`).join("")}</div>`;
@@ -16772,6 +16963,12 @@ var UI = class {
     this.set(e, `<h3>${esc(v.title)}</h3><p>${esc(v.text)}</p><div class="two">${o("a")}${o("b")}</div>${bar(Math.ceil((g2.event.until - g2.time) / 4) / 30)}`);
   }
   /* ---------- tips ---------- */
+  // what it does, what it turns into what, and what it costs, for a building about to be placed or already standing
+  about(k, o = {}) {
+    const g2 = this.g, d = B4[k], l = (q) => Object.keys(q || {}).map((x) => `<span class="nw">${this.gi(x)} ${d.in === q ? d.in[x] : d.out[x]} ${G3[x].name.toLowerCase()}</span>`).join(" "), makes = d.kp ? `<span class="nw">${this.spark()} ${d.kp} knowledge</span>` : l(d.out);
+    const bits = [d.house ? `Room for ${d.house.cap}` : "", d.workers ? `${d.workers} worker${d.workers > 1 ? "s" : ""}` : "", d.likes ? `faster next to ${d.likes.map((x) => B4[x].name.toLowerCase()).join(" or ")}` : "", d.noise ? "noisy, keep it five tiles from homes" : ""].filter(Boolean).join(", ");
+    return `<div class="about"><p>${esc(d.desc || "")}</p>${makes && d.cycle ? `<p>${d.in && Object.keys(d.in).length ? `Turns ${l(d.in)} into ${makes}` : `Makes ${makes}`} every ${d.cycle} s</p>` : ""}${bits ? `<p class="mute">${bits.replace(/^./, (c) => c.toUpperCase())}</p>` : ""}${Object.keys(d.cost).length ? `<p>${o.built ? "Cost to build" : "Costs"} ${this.cost(d.cost, !o.built)}</p>` : ""}</div>`;
+  }
   tip(key) {
     const g2 = this.g;
     if (!key) return "";
@@ -16821,7 +17018,7 @@ var UI = class {
   }
   close() {
     if (this.modal?.lock) return;
-    if (this.modal?.name === "news") localStorage.setItem("km-news", "1");
+    if (this.modal?.name === "news") localStorage.setItem("km-news", "2");
     if (this.app.newsDue && this.modal?.name === "away") {
       this.app.newsDue = 0;
       this.modal = null;
@@ -16925,12 +17122,12 @@ var UI = class {
   m_menu() {
     const o = this.app.opts, tg = (k, l) => `<label for="o-${k}">${l}</label><input type="checkbox" id="o-${k}" data-c="opt" data-v="${k}" ${o[k] ? "checked" : ""}>`;
     return this.book("Menu", `<div class="two"><div class="menu"><h3>Cities</h3>${window.desk ? "" : `<p class="mute">${store.state || window.kmOffline || "Saved on this device only"}</p>`}${this.app.slots.map((s2) => `<div class="slot"><div class="grow"><b>${s2.meta ? esc(s2.meta.name) : "Empty"}</b><br><span class="mute">${s2.meta ? `${ERAS[s2.meta.era].name}, ${s2.meta.pop} people` : ""}</span></div>${s2.id === this.app.slot ? '<span class="good">playing</span>' : btn("slot", s2.id, s2.meta ? "Play" : "Start here")}</div>`).join("")}<div class="row" style="flex-wrap:wrap">${btn("open", "new", "New city in this slot")}${btn("export", "", "Export save")}${btn("import", "", "Import save")}${window.desk ? btn("saves", "", "Open saves folder") : ""}</div>${btn("open", "cityidle", "Bring in a City Idle save")}${btn("open", "olds", "Earlier saves") + btn("open", "guide", "How to play") + btn("open", "deeds", `Deeds and hearth colours (${deeds.count()} of ${DEEDS.length})`)}${window.kmUpdate ? btn("reload", "", "New version ready: reload now", "go") : ""}${this.app.spare() ? btn("unspare", "", `Bring back ${esc(this.app.spare().name)}, replaced earlier`) : ""}</div>
-<div><h3>Settings</h3><div class="set" style="margin:8px 0 14px"><label for="v1">Music</label><input type="range" id="v1" min="0" max="1" step=".05" value="${o.music}" data-c="vol" data-v="music"><label for="v2">Effects</label><input type="range" id="v2" min="0" max="1" step=".05" value="${o.sfx}" data-c="vol" data-v="sfx"><label for="v3">Weather and nature</label><input type="range" id="v3" min="0" max="1" step=".05" value="${o.amb}" data-c="vol" data-v="amb">${tg("cycle", "Day and night")}${tg("weather", "Rain and snow")}${tg("events", "Visitors and events")}${tg("autoResearch", "Pick the next study when the queue is empty")}${tg("shadows", "Shadows")}${tg("life", "Cats, birds and butterflies")}</div>
-${this.app.touch ? `<h3>Controls</h3><div class="fx mute" style="margin-top:6px"><span>Move the map</span><span>one finger</span><span>Zoom</span><span>pinch</span><span>Place a building</span><span>drag anywhere, then Place</span><span>Draw paths</span><span>one finger draws, two move</span><span>What a number means</span><span>tap it</span></div>` : `<h3>Keys</h3><div class="fx mute" style="margin-top:6px"><span>Move the camera</span><span>WASD or drag</span><span>Pause, speeds</span><span>Space, 1 to 4</span><span>Copy, move, remove</span><span>Z, M, X</span><span>Upgrade the selected building</span><span>U</span><span>Place several</span><span>hold Shift, or drag</span><span>Undo</span><span>Ctrl+Z</span><span>Turn a building while placing</span><span>F</span><span>Full screen</span><span>F11</span></div>`}</div></div>`);
+<div><h3>Settings</h3><div class="set" style="margin:8px 0 14px"><label for="v1">Music</label><input type="range" id="v1" min="0" max="1" step=".05" value="${o.music}" data-c="vol" data-v="music"><label for="v2">Effects</label><input type="range" id="v2" min="0" max="1" step=".05" value="${o.sfx}" data-c="vol" data-v="sfx"><label for="v3">Weather and nature</label><input type="range" id="v3" min="0" max="1" step=".05" value="${o.amb}" data-c="vol" data-v="amb">${tg("cycle", "Day and night")}${tg("weather", "Rain and snow")}${tg("events", "Visitors and events")}${tg("autoResearch", "Pick the next study when the queue is empty")}${tg("shadows", "Shadows")}${tg("life", "Cats, birds and butterflies")}${tg("saver", "Save battery: draw the map less often")}<span>Text size</span><span class="seg">${[["1", "Normal"], ["1.15", "Large"], ["1.3", "Largest"]].map(([k, l]) => btn("textsize", k, l, +k === (o.text || 1) ? "on" : "")).join("")}</span></div>
+${this.app.touch ? `<h3>Controls</h3><div class="fx mute" style="margin-top:6px"><span>Move the map</span><span>one finger</span><span>Zoom</span><span>pinch</span><span>Place a building</span><span>drag anywhere, then Place</span><span>Draw paths</span><span>one finger draws, two move</span><span>Move a building</span><span>press and hold it</span><span>Take back a path</span><span>tap with two fingers</span><span>Look closer</span><span>double tap open ground</span><span>What a number means</span><span>tap it</span></div>` : `<h3>Keys</h3><div class="fx mute" style="margin-top:6px"><span>Move the camera</span><span>WASD or drag</span><span>Pause, speeds</span><span>Space, 1 to 4</span><span>Copy, move, remove</span><span>Z, M, X</span><span>Upgrade the selected building</span><span>U</span><span>Place several</span><span>hold Shift, or drag</span><span>Undo</span><span>Ctrl+Z</span><span>Turn a building while placing</span><span>F</span><span>Full screen</span><span>F11</span></div>`}</div></div>`);
   }
   m_views() {
     const v = this.app.view_;
-    return this.book("Views", `<div class="cards">${[["", "Plain", "Just the city."], ["eff", "Work", "How busy each workplace has been. Green is busy, red is idle."], ["happy", "Mood", "How happy each home is."], ["reach", "Reach", "Ground covered by storehouses and markets."], ["land", "Land", "Rich soil, clay and every ore seam."], ["quiet", "Noise", "Where workshops make homes unhappy."]].map(([k, l, d]) => `<button class="card ${v === k ? "on" : ""}" data-a="view" data-v="${k}"><h3>${l}</h3><span>${d}</span></button>`).join("")}</div><h3 style="margin:16px 0 8px">More</h3><div class="row" style="flex-wrap:wrap">${this.phone ? "" : btn("mini", "", this.app.opts.mini === false ? "Show the small map" : "Hide the small map")}${btn("photo", "", "Hide everything but the city")}${btn("snap", "", "Save a picture")}</div>`, { side: this.app.touch ? "" : '<span class="mute">Press O to step through these.</span>' });
+    return this.book("Views", `<div class="cards">${[["", "Plain", "Just the city."], ["eff", "Work", "How busy each workplace has been. Green is busy, red is idle."], ["happy", "Mood", "How happy each home is."], ["reach", "Reach", "Ground covered by storehouses and markets."], ["land", "Land", "Rich soil, clay and every ore seam."], ["quiet", "Noise", "Where workshops make homes unhappy."], !this.g.off.quarters && ["quarters", "Districts", "Workplaces of a kind that stand together."]].filter(Boolean).map(([k, l, d]) => `<button class="card ${v === k ? "on" : ""}" data-a="view" data-v="${k}"><h3>${l}</h3><span>${d}</span></button>`).join("")}</div><h3 style="margin:16px 0 8px">More</h3><div class="row" style="flex-wrap:wrap">${this.phone ? "" : btn("mini", "", this.app.opts.mini === false ? "Show the small map" : "Hide the small map")}${btn("photo", "", "Hide everything but the city")}${btn("snap", "", "Save a picture")}</div>`, { side: this.app.touch ? "" : '<span class="mute">Press O to step through these.</span>' });
   }
   m_away(a) {
     return this.book(a.done ? "While you were away" : "Catching up", a.done ? `<p>You were gone ${span(a.r.gone)}. The city worked for ${span(a.r.simmed)} of it.</p><div class="cards" style="margin:14px 0">${a.r.pop ? `<div>${a.r.pop > 0 ? "+" : ""}${a.r.pop} people</div>` : ""}<div>${this.coin()} ${a.r.coins > 0 ? "+" : ""}${num2(a.r.coins)}</div>${a.r.goods.slice(0, 10).map(([k, n]) => `<div class="${n < 0 ? "bad" : ""}">${this.gi(k)} ${n > 0 ? "+" : ""}${num2(n)} ${G3[k].name.toLowerCase()}</div>`).join("")}</div>${a.r.notes.slice(0, 9).map((n) => `<p>${esc(n.text)}</p>`).join("")}<p style="margin-top:14px">${btn("close-book", "", "Back to the city", "go")}</p>` : `<p>The city kept working while you were gone. Playing it back now.</p><div style="margin:14px 0">${bar(a.p, "m")}</div>${btn("skipaway", "", "Stop here")}`, { sm: 1, lock: !a.done });
@@ -17225,6 +17422,7 @@ var DEEDS = [
   ["pretty", "Worth the detour", "12 homes on pretty streets", (g2) => dN(g2, (b) => b.st_ >= 4) >= 12],
   ["cook", "Seconds, please", "Know 10 recipes", (g2) => g2.x.cook && Object.keys(g2.x.cook.known).length >= 10],
   ["cookall", "The whole cookbook", "Find all 20 recipes", (g2) => g2.x.cook && Object.keys(g2.x.cook.known).length >= 20],
+  ["quarter", "A place for everything", "All five kinds of district at once", (g2) => g2.x.quarters && new Set(g2.x.quarters.q.map((q) => q.kind)).size >= 5],
   ["deep", "The bottom", "Dig the Deep 30 layers down", (g2) => g2.x.deep?.depth >= 30],
   ["works", "Built to last", "Finish 4 great works", (g2) => dN(g2, (b) => b.type.startsWith("gw_") && (b.stage || 0) >= BUILDINGS[b.type].stages.length) >= 4],
   ["gold", "Against the clock", "Win a gold medal in a trial", (g2) => Object.values(record().m).includes(3)],
@@ -17298,6 +17496,7 @@ function touch(app2, IDLE2) {
     document.body.classList.add("touch");
     app2.touch = true;
   }
+  let held = 0, two = null, last = { t: 0, x: 0, y: 0 };
   const placing = () => ["build", "move", "stamp"].includes(app2.mode.k);
   // the card under the map while you place, draw or remove. It says what the pointer tip says on a PC
   app2.hand = () => {
@@ -17329,7 +17528,7 @@ function touch(app2, IDLE2) {
     let h;
     if (place) {
       const cost = m.k === "build" && Object.keys(d.cost).length ? ui.cost(d.cost) : "", turn = d.w !== d.h;
-      h = `<div class="what"><b>${m.k === "move" ? "Move " : ""}${esc(d.name)}</b>${cost}${m.k === "build" && !d.unique ? '<button data-h="info" class="q" aria-label="What it does">?</button>' : ""}</div><div class="tip2">${app2.note || (d.desc && m.k === "build" ? `<span class="mute">${esc(d.desc)}</span>` : '<span class="mute">Drag anywhere to move it.</span>')}</div>${more2 ? `<div class="more">${ui.tip(`b:${m.type}`)}</div>` : ""}<div class="go2"><button data-h="done">Cancel</button>${turn ? '<button data-h="turn">Turn</button>' : ""}${m.k === "build" && !d.unique ? `<button data-h="more" ${app2.good ? "" : "disabled"}>Place more</button>` : ""}<button class="go" data-h="place" ${app2.good ? "" : "disabled"}>${m.k === "move" ? "Move here" : app2.good === "plan" ? "Plan it" : "Place"}</button></div>`;
+      h = `<div class="what"><b>${m.k === "move" ? "Move " : ""}${esc(d.name)}</b></div>${m.k === "build" ? ui.about(m.type) : ""}<div class="tip2">${app2.note || '<span class="mute">Drag anywhere to move it.</span>'}</div><div class="go2"><button data-h="done">Cancel</button>${turn ? '<button data-h="turn">Turn</button>' : ""}${m.k === "build" && !d.unique ? `<button data-h="more" ${app2.good ? "" : "disabled"}>Place more</button>` : ""}<button class="go" data-h="place" ${app2.good ? "" : "disabled"}>${m.k === "move" ? "Move here" : app2.good === "plan" ? "Plan it" : "Place"}</button></div>`;
     } else {
       const t2 = m.k === "road" ? `${m.lvl === 2 ? "Paved road" : "Path"}: one finger draws, two move the map` : m.k === "raze" ? "Tap or drag over what should go. All of it is refunded." : m.k === "assign" ? "Tap a workplace" : app2.note || "One finger works here, two move the map";
       h = `<div class="tip2">${t2}</div><div class="go2">${m.k === "road" || m.k === "raze" ? '<button data-h="undo">Undo</button>' : ""}<button class="go" data-h="done">Done</button></div>`;
@@ -17394,8 +17593,10 @@ function touch(app2, IDLE2) {
     document.activeElement?.blur?.();
     app2.view.held = 1;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    clearTimeout(held);
     if (pts.size === 2) {
       pinch = mid();
+      two = { t: performance.now(), n: 0 };
       one = null;
       app2.lastT = null;
       return;
@@ -17413,6 +17614,18 @@ function touch(app2, IDLE2) {
     if (placing()) return;
     app2.mouse.x = e.clientX;
     app2.mouse.y = e.clientY;
+    // press and hold a building to pick it up
+    if (k === "none" && !app2.ui.modal && !document.body.classList.contains("photo")) {
+      const me = one;
+      held = setTimeout(() => {
+        if (one !== me || me.moved > 8 || app2.mode.k !== "none") return;
+        const b = app2.view.pickB(me.x, me.y);
+        if (!b) return;
+        one = null;
+        app2.select(b);
+        app2.do("move", b.id);
+      }, 480);
+    }
     if (paint) {
       app2.lastT = null;
       app2.paid = 0;
@@ -17429,6 +17642,7 @@ function touch(app2, IDLE2) {
     p.y = e.clientY;
     if (pinch && pts.size >= 2) {
       const m = mid();
+      if (two) two.n += Math.abs(dx) + Math.abs(dy);
       app2.view.pan(m.x - pinch.x, m.y - pinch.y);
       pinch.x = m.x;
       pinch.y = m.y;
@@ -17459,9 +17673,16 @@ function touch(app2, IDLE2) {
     if (e.pointerType === "mouse") return;
     stop(e);
     pts.delete(e.pointerId);
+    clearTimeout(held);
     if (!pts.size) app2.view.held = 0;
+    // two fingers down and straight up again takes back the last stroke
+    if (two && !pts.size) {
+      if (two.n < 14 && performance.now() - two.t < 320 && e.type !== "pointercancel" && ["road", "raze"].includes(app2.mode.k)) app2.do("undo");
+      two = null;
+    }
     if (pinch) {
       if (pts.size < 2) pinch = null;
+
       one = null;
       app2.lastT = null;
       return;
@@ -17486,6 +17707,10 @@ function touch(app2, IDLE2) {
     }
     // with a sheet open, a tap on the map puts it away
     if (app2.ui.sheet) return app2.ui.setSheet(null);
+    // twice on open ground zooms in
+    const now = performance.now(), again = now - last.t < 320 && Math.hypot(last.x - o.x, last.y - o.y) < 30;
+    last = { t: again ? 0 : now, x: o.x, y: o.y };
+    if (again && app2.mode.k === "none" && !app2.view.pickB(o.x, o.y)) return app2.view.zoom(0.64, o.x, o.y);
     app2.act(false);
   };
   c.addEventListener("pointerup", up, true);
@@ -17827,10 +18052,10 @@ var App = class {
       const gone = (Date.now() - (JSON.parse(t2).savedAt || Date.now())) / 1e3;
       this.start();
       if (gone > 60 && this.g.buildings.length) this.away(gone);
-      if (localStorage.getItem("km-news") !== "1" && !this.ui.modal && this.g.buildings.length) this.ui.open("news");
-      else if (localStorage.getItem("km-news") !== "1") this.newsDue = 1;
+      if (localStorage.getItem("km-news") !== "2" && !this.ui.modal && this.g.buildings.length) this.ui.open("news");
+      else if (localStorage.getItem("km-news") !== "2") this.newsDue = 1;
     } else {
-      localStorage.setItem("km-news", "1");
+      localStorage.setItem("km-news", "2");
       this.adopt(new Game({}), true);
       this.start();
       this.ui.open("new");
@@ -17942,7 +18167,7 @@ var App = class {
     if (!this.busy) this.sim(dt, 14);
     this.camera(dt);
     this.owed = (this.owed || 0) + dt;
-    if (this.busy ? this.owed > 1.5 : document.hasFocus() || this.owed > 0.05) {
+    if (this.busy ? this.owed > 1.5 : this.opts.saver ? this.owed > (this.ui.modal ? 0.12 : 0.03) : document.hasFocus() || this.owed > 0.05) {
       this.view.frame(Math.min(0.1, this.owed), this.acc / TICK5);
       this.owed = 0;
     }
@@ -18346,6 +18571,19 @@ var App = class {
       const C2 = { [T7.FERTILE]: [190, 230, 80], [T7.CLAY]: [235, 110, 70], [T7.COPPER]: [255, 150, 60], [T7.TIN]: [230, 245, 255], [T7.IRON]: [210, 60, 50], [T7.COAL]: [20, 20, 25] };
       f = (i) => C2[g2.terrain[i]] && [...C2[g2.terrain[i]], 175];
     }
+    if (k === "quarters") {
+      const st = g2.x.quarters;
+      if (st && !g2.off.quarters) {
+        qtFind(g2, st);
+        // the ground between its buildings counts too, so it reads as one place
+        const m = /* @__PURE__ */ new Map();
+        for (const q of st.q) for (const i of q.ids) {
+          const b = g2.byId.get(i);
+          if (b) for (let y = b.y - 1; y <= b.y + b.h; y++) for (let x = b.x - 1; x <= b.x + b.w; x++) m.set(y * N11 + x, QT[q.kind].rgb);
+        }
+        f = (i) => m.has(i) && [...m.get(i), 130];
+      }
+    }
     this.view.overlay(f);
   }
   /* ---------- pointer and keys ---------- */
@@ -18383,7 +18621,7 @@ var App = class {
         if (n) t2 = '<span class="warn">Noisy here</span>';
       }
       this.good = !err ? "ok" : err === "missing" ? "plan" : "";
-      this.showTip(t2);
+      this.showTip(this.touch || m.k !== "build" ? t2 : `<b>${esc(d.name)}</b>${t2 ? `<br>${t2}` : ""}${this.ui.about(m.type)}`);
       this.hand?.();
     } else if (m.k === "road" || m.k === "raze") this.view.tile(at3[0], at3[1], true, m.k === "raze" ? 16747115 : 16765562);
     else if (m.k === "ext") {
@@ -18405,7 +18643,7 @@ var App = class {
       t2.innerHTML = h;
       this.tipEl = "world";
       t2.style.left = Math.min(innerWidth - 310, this.mouse.x + 18) + "px";
-      t2.style.top = Math.min(innerHeight - 70, this.mouse.y + 18) + "px";
+      t2.style.top = Math.max(60, Math.min(innerHeight - t2.offsetHeight - 12, this.mouse.y + 18)) + "px";
     }
   }
   act(shift) {
@@ -18709,9 +18947,9 @@ var App = class {
     }
     if (k === "x") return this.do("raze");
     if (k === "o") {
-      const l = ["", "eff", "happy", "reach", "land", "quiet"], n = l[(l.indexOf(this.view_) + 1) % l.length];
+      const l = ["", "eff", "happy", "reach", "land", "quiet", ...g2.off.quarters ? [] : ["quarters"]], n = l[(l.indexOf(this.view_) + 1) % l.length];
       this.setView(n);
-      this.ui.toast(`View: ${{ "": "plain", eff: "work", happy: "mood", reach: "reach", land: "land", quiet: "noise" }[n]}`);
+      this.ui.toast(`View: ${{ "": "plain", eff: "work", happy: "mood", reach: "reach", land: "land", quiet: "noise", quarters: "districts" }[n]}`);
       return;
     }
     if (this.sel) {
@@ -18764,6 +19002,8 @@ var App = class {
     this.view.opts.shadows = o.shadows;
     this.view.opts.flame = o.flame || 0;
     this.view.opts.life = o.life;
+    document.body.style.setProperty("--ts", o.text || 1);
+    document.body.classList.toggle("large", (o.text || 1) > 1);
     Object.assign(this.g.options, { events: o.events, autoResearch: o.autoResearch });
   }
   async cityIdle(how) {
@@ -19126,6 +19366,11 @@ var App = class {
         return navigator.share({ files: [f] }).catch(() => {
         });
       }
+      case "textsize":
+        this.opts.text = +v;
+        this.applyOpts();
+        ui.render();
+        return ui.modal && ui.paintModal();
       case "stampit":
         ui.close();
         this.setMode({ k: "stamp", print: this.prints().find((q) => q.id === +v) });
