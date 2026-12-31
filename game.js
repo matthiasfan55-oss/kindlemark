@@ -6361,6 +6361,46 @@ var init_sim = __esm({
         this.emit("move", b);
         return null;
       }
+      // slide a group by whole tiles. Nothing moves unless everything fits
+      moveGroup(ids, roads, dx, dy, test) {
+        const l = ids.map((id) => this.byId.get(id)).filter(Boolean), was = l.map((b) => [b.id, b.x, b.y, b.rot]), rl = roads.map((k) => [k, this.road[k]]);
+        if (!dx && !dy) return "same";
+        for (const b of l) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) this.occ[(b.y + j) * N4 + b.x + i] = 0;
+        let err = null;
+        for (const b of l) if (err = this.canPlace(b.type, b.x + dx, b.y + dy, b.rot, b.id)) break;
+        const next2 = rl.map(([k, v]) => {
+          const x = k % N4 + dx, y = Math.floor(k / N4) + dy;
+          return x < 1 || y < 1 || x >= N4 - 1 || y >= N4 - 1 ? -1 : y * N4 + x;
+        });
+        if (!err) for (const k of next2) if (k < 0) err = "Off the edge of the map.";
+        else if (this.occ[k]) err = "Something is already here.";
+        else if (SOLID.has(this.terrain[k])) err = "Too rocky for a path.";
+        for (const b of l) for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) this.occ[(b.y + j) * N4 + b.x + i] = b.id;
+        if (err || test) return err;
+        for (const [k] of rl) this.road[k] = 0;
+        // step out of each other's way first
+        for (const b of l) this.detach(b);
+        for (const b of l) {
+          for (const a of b.agents) if (a && a.phase === "back") b.s[a.good] = (b.s[a.good] || 0) + a.amt;
+          b.agents = [];
+          b.x += dx;
+          b.y += dy;
+          this.attach(b);
+        }
+        const under = next2.filter((k) => this.road[k]).map((k) => [k, this.road[k]]);
+        next2.forEach((k, i) => {
+          if (!this.occ[k]) this.road[k] = Math.max(this.road[k], rl[i][1]);
+          if (this.terrain[k] === T5.FOREST) this.setTerrain(k, T5.GRASS);
+        });
+        this.mapVersion++;
+        this.sites_();
+        this.touch();
+        // no single step back for this one: older undo steps would no longer fit
+        this.undoStack = [{ k: "group", ids: l.map((b) => b.id), roads: next2, dx: -dx, dy: -dy, under }];
+        for (const b of l) this.emit("move", b);
+        this.emit("road");
+        return null;
+      }
       setRoad(x, y, lvl) {
         const k = y * N4 + x;
         if (x < 1 || y < 1 || x >= N4 - 1 || y >= N4 - 1) return "Off the edge of the map.";
@@ -6401,6 +6441,13 @@ var init_sim = __esm({
           return null;
         }
         if (u.k === "move") return this.move(u.id, ...u.was, false);
+        if (u.k === "group") {
+          const e = this.moveGroup(u.ids, u.roads, u.dx, u.dy);
+          this.undoStack = [];
+          if (!e) for (const [k, v] of u.under) if (!this.occ[k] && !this.road[k]) this.road[k] = v;
+          this.touch();
+          return e;
+        }
         if (u.k === "remove") {
           if (this.canPlace(u.b.type, u.b.x, u.b.y, u.b.rot)) return "That spot is taken now.";
           if (!this.pay(u.back)) return "The refunded materials are already spent.";
@@ -15826,6 +15873,20 @@ var View = class {
       c.globalAlpha = 1;
       box(q.x * TILE + 1, q.y * TILE + 1, w * TILE - 2, h * TILE - 2, css(C.water[5]));
     }
+    const am = this.app?.mode;
+    if (am?.k === "area" && am.box) {
+      const q = this.app.boxed(), dx = am.moving ? am.dx || 0 : 0, dy = am.moving ? am.dy || 0 : 0, bad = am.moving && am.err && am.err !== "same", x0 = Math.min(am.box[0], am.box[2]), y0 = Math.min(am.box[1], am.box[3]), w = Math.abs(am.box[0] - am.box[2]) + 1, h = Math.abs(am.box[1] - am.box[3]) + 1;
+      c.fillStyle = bad ? "rgba(235,80,60,.35)" : "rgba(255,212,94,.22)";
+      c.fillRect((x0 + dx) * TILE - L, (y0 + dy) * TILE - Tp, w * TILE, h * TILE);
+      if (am.moving) for (const b of q.l) {
+        const s2 = this.spr(b);
+        c.globalAlpha = 0.7;
+        c.drawImage(s2.c[0], (b.x + dx) * TILE - 8 - L, (b.y + dy) * TILE - s2.up - Tp);
+        c.globalAlpha = 1;
+      }
+      else for (const b of q.l) box(b.x * TILE, b.y * TILE, b.w * TILE, b.h * TILE, css(C.fire[4]));
+      box((x0 + dx) * TILE, (y0 + dy) * TILE, w * TILE, h * TILE, css(bad ? C.red[3] : C.plaster[5]));
+    }
     if (this.tl) {
       const [x, y, col] = this.tl;
       box(x * TILE, y * TILE, TILE, TILE, "#" + (col ?? 16777215).toString(16).padStart(6, "0"));
@@ -16262,7 +16323,7 @@ var UI = class {
     const list = all.find(([id]) => id === this.cat)[2], rl = g2.roadLevel();
     const tools = this.cat === "move" ? `${rl ? `<button class="bt ${m.k === "road" && m.lvl === 1 ? "on" : ""}" data-a="road" data-v="1" data-tip="road1">${this.roadIcon("#b89562")}Path</button>` : ""}${rl > 1 ? `<button class="bt ${m.k === "road" && m.lvl === 2 ? "on" : ""}" data-a="road" data-v="2" data-tip="road2">${this.roadIcon("#c9c6b8")}Paved road</button>` : ""}` : "";
     const xt = this.exts().flatMap((e) => (e.tools?.(g2, this.st(e)) || []).filter((q) => q.cat === this.cat).map((q) => `<button class="bt ${m.k === "ext" && m.id === e.id && m.tool === q.id ? "on" : ""}" data-a="tool" data-v="${e.id}:${q.id}" data-tip="x:${e.id}:${q.id}">${q.icon}${esc(q.label)}</button>`)).join("");
-    this.set("#bar", `<div class="tabs">${all.map(([id, l, k]) => btn("cat", id, l + (k.some((x) => !this.seen.has(x)) ? ' <span class="warn">●</span>' : ""), id === this.cat ? "on" : "")).join("")}<span class="gap"></span>${btn("undo", "", "Undo", "tool", 'data-tip="undo"')}${btn("raze", "", "Remove", "tool" + (m.k === "raze" ? " on" : ""), 'data-tip="raze"')}</div><div class="shelf" data-keep="s${this.cat}">${tools}${xt}${list.map((k) => this.tile(k)).join("")}${this.cat === "home" ? `<p class="note">Better homes grow out of tents. ${this.app.touch ? "Tap" : "Click"} a tent, then Rebuild.${g2.unlocked("cottage") ? "" : " Cottages come with research in the Age of Clay."}</p>` : ""}</div>`);
+    this.set("#bar", `<div class="tabs">${all.map(([id, l, k]) => btn("cat", id, l + (k.some((x) => !this.seen.has(x)) ? ' <span class="warn">●</span>' : ""), id === this.cat ? "on" : "")).join("")}<span class="gap"></span>${btn("area", "", "Area", "tool" + (m.k === "area" ? " on" : ""), 'data-tip="area"')}${btn("undo", "", "Undo", "tool", 'data-tip="undo"')}${btn("raze", "", "Remove", "tool" + (m.k === "raze" ? " on" : ""), 'data-tip="raze"')}</div><div class="shelf" data-keep="s${this.cat}">${tools}${xt}${list.map((k) => this.tile(k)).join("")}${this.cat === "home" ? `<p class="note">Better homes grow out of tents. ${this.app.touch ? "Tap" : "Click"} a tent, then Rebuild.${g2.unlocked("cottage") ? "" : " Cottages come with research in the Age of Clay."}</p>` : ""}</div>`);
   }
   roadIcon(c) {
     return `<svg width="60" height="56" viewBox="0 0 60 56"><path d="M8 40 L34 24 L52 34 L26 50z" fill="${c}"/><path d="M8 40 L26 50 L26 54 L8 44z M52 34 L52 38 L26 54 L26 50z" fill="#0004"/></svg>`;
@@ -16397,7 +16458,7 @@ var UI = class {
       const k = key.slice(2), d = B4[k], n = g2.buildings.filter((b) => b.type === k).length;
       return `<b>${esc(d.name)}</b>${n ? ` <span class="mute">you have ${n}</span>` : ""}<p>${esc(d.desc)}</p>${d.out || d.kp ? `<p>${Object.keys(d.in || {}).map((x) => `${this.gi(x)}${d.in[x]}`).join(" ")}${d.in && Object.keys(d.in).length ? " become " : "Makes "}${d.kp ? `${this.spark()}${d.kp}` : Object.keys(d.out).map((x) => `${this.gi(x)}${d.out[x]}`).join(" ")} every ${d.cycle} s</p>` : ""}${d.workers ? `<p class="mute">${d.workers} worker${d.workers > 1 ? "s" : ""}</p>` : ""}${this.cost(d.cost)}${d.likes ? `<p class="mute">Works faster next to: ${d.likes.map((l) => B4[l].name.toLowerCase()).join(", ")}</p>` : ""}${d.noise ? '<p class="mute">Noisy: keep five tiles from homes.</p>' : ""}`;
     }
-    const t2 = { season: () => `<b>${SEASONS[g2.season()]}</b>, ${span(g2.seasonLeft())} left<p>Farms now work at ${Math.round(g2.seasonMul("farm") * 100)}%, foragers at ${Math.round(g2.seasonMul("forage") * 100)}%. In winter homes also burn wood.</p>${this.exts().map((e) => e.seasonTip?.(g2, this.st(e)) || "").filter(Boolean).map((x) => `<p>${x}</p>`).join("")}`, pop: () => `<b>${g2.pop || 0} people, ${g2.jobs || 0} jobs, ${g2.beds || 0} beds</b><p>${esc(g2.settle?.why || (g2.settle?.every ? `A settler arrives about every ${Math.max(1, Math.round(g2.settle.every))} s.` : ""))}</p>${g2.idle ? `<p>${g2.idle} without a job.</p>` : ""}`, happy: () => `<b>Average happiness</b><p>Changes how fast everyone works (now ${Math.round((0.65 + 0.55 * (g2.happy ?? 60) / 100) * 100)}%), how much tax they pay and how fast settlers arrive. Expansions together can add 25 to a home at most. Pick a home to see why it feels the way it does.</p>`, food: () => `<b>Food in store</b><p>People eat ${num2(g2.foodRate())} a minute. You make ${num2(FOODS4.reduce((s2, f) => s2 + (g2.rates.made[f] || 0), 0))}.</p><p class="mute">Each extra kind of food makes homes happier. Nobody starves here, but hungry homes get unhappy and people leave.</p>`, water: () => `<b>Water in store</b><p>Homes drink ${num2(g2.foodRate())} a minute. You draw ${num2(g2.rates.made.water || 0)}.</p>`, coins: () => `<b>Coins</b><p>Homes pay ${num2(g2.taxRate || 0)} a minute. Better homes and happier people pay more. Spend coins on upgrades and trade.</p>`, know: () => `<b>Knowledge</b><p>${num2(g2.kpRate)} a minute from your places of learning.</p>`, road1: () => '<b>Path</b><p>Carriers walk twice as fast. Drag to draw. Works over water as a bridge.</p><p class="mute">1 wood a tile, 6 over water</p>', road2: () => '<b>Paved road</b><p>Three times walking speed. Can be laid straight over paths.</p><p class="mute">2 stone a tile</p>', undo: () => `Take back the last thing you built, moved, removed or drew. ${this.app.touch ? "" : '<span class="mute">Ctrl+Z</span>'}`, raze: () => 'Click or drag to remove. Everything is refunded. <span class="mute">X</span>' }[key];
+    const t2 = { season: () => `<b>${SEASONS[g2.season()]}</b>, ${span(g2.seasonLeft())} left<p>Farms now work at ${Math.round(g2.seasonMul("farm") * 100)}%, foragers at ${Math.round(g2.seasonMul("forage") * 100)}%. In winter homes also burn wood.</p>${this.exts().map((e) => e.seasonTip?.(g2, this.st(e)) || "").filter(Boolean).map((x) => `<p>${x}</p>`).join("")}`, pop: () => `<b>${g2.pop || 0} people, ${g2.jobs || 0} jobs, ${g2.beds || 0} beds</b><p>${esc(g2.settle?.why || (g2.settle?.every ? `A settler arrives about every ${Math.max(1, Math.round(g2.settle.every))} s.` : ""))}</p>${g2.idle ? `<p>${g2.idle} without a job.</p>` : ""}`, happy: () => `<b>Average happiness</b><p>Changes how fast everyone works (now ${Math.round((0.65 + 0.55 * (g2.happy ?? 60) / 100) * 100)}%), how much tax they pay and how fast settlers arrive. Expansions together can add 25 to a home at most. Pick a home to see why it feels the way it does.</p>`, food: () => `<b>Food in store</b><p>People eat ${num2(g2.foodRate())} a minute. You make ${num2(FOODS4.reduce((s2, f) => s2 + (g2.rates.made[f] || 0), 0))}.</p><p class="mute">Each extra kind of food makes homes happier. Nobody starves here, but hungry homes get unhappy and people leave.</p>`, water: () => `<b>Water in store</b><p>Homes drink ${num2(g2.foodRate())} a minute. You draw ${num2(g2.rates.made.water || 0)}.</p>`, coins: () => `<b>Coins</b><p>Homes pay ${num2(g2.taxRate || 0)} a minute. Better homes and happier people pay more. Spend coins on upgrades and trade.</p>`, know: () => `<b>Knowledge</b><p>${num2(g2.kpRate)} a minute from your places of learning.</p>`, road1: () => '<b>Path</b><p>Carriers walk twice as fast. Drag to draw. Works over water as a bridge.</p><p class="mute">1 wood a tile, 6 over water</p>', road2: () => '<b>Paved road</b><p>Three times walking speed. Can be laid straight over paths.</p><p class="mute">2 stone a tile</p>', undo: () => `Take back the last thing you built, moved, removed or drew. ${this.app.touch ? "" : '<span class="mute">Ctrl+Z</span>'}`, area: () => "Drag a box around part of the city, then upgrade it, set its workers, move it all together or remove it.", raze: () => 'Click or drag to remove. Everything is refunded. <span class="mute">X</span>' }[key];
     return t2 ? t2() : "";
   }
   toast(text, kind = "info") {
@@ -16852,12 +16913,21 @@ function touch(app2, IDLE2) {
   // the card under the map while you place, draw or remove. It says what the pointer tip says on a PC
   app2.hand = () => {
     const m = app2.mode;
-    if (!on2 || m.k === "none") {
+    if (!on2 && m.k !== "area" || m.k === "none") {
       bar2.hidden = true;
       more2 = false;
       return;
     }
     bar2.hidden = false;
+    if (m.k === "area") {
+      const q = app2.boxed(), n = q.l.length, ho = q.l.filter((b) => data_exports.BUILDINGS[b.type].house).length, wo = q.l.filter((b) => data_exports.BUILDINGS[b.type].workers), z2 = (v, l) => `<button data-h="area:${v}">${l}</button>`, off = m.moving && m.err ? "disabled" : "";
+      const h2 = m.moving ? `<div class="tip2">${m.err && m.err !== "same" ? `<span class="bad">${esc(m.err)}</span>` : "Drag the block to its new place."}</div><div class="go2">${z2("stay", "Back")}<button class="go" data-h="area:here" ${off}>Move here</button></div>` : !n && !q.roads.length ? `<div class="tip2">${m.done ? "Nothing in that box. " : ""}Drag a box around part of the city.</div><div class="go2"><button class="go" data-h="done">Done</button></div>` : `<div class="tip2"><b>${n} building${n === 1 ? "" : "s"}</b>${q.roads.length ? ` and ${q.roads.length} path tiles` : ""}</div><div class="go2">${z2("up", "Upgrade")}${ho ? z2("home", "Rebuild homes") : ""}${z2("move", "Move")}${z2("raze", "Remove")}</div>${wo.length ? `<div class="row"><span class="mute">Workers</span><span class="seg grow">${[["Off", 0], ["Low", 1], ["Normal", 2], ["High", 3]].map(([l, v]) => `<button data-h="area:prio${v}" class="${wo.every((b) => b.prio === v) ? "on" : ""}">${l}</button>`).join("")}</span></div>` : ""}<div class="go2"><button class="go" data-h="done">Done</button></div>`;
+      if (bar2.dataset.k !== h2) {
+        bar2.dataset.k = h2;
+        bar2.innerHTML = h2;
+      }
+      return;
+    }
     const place = placing(), g2 = app2.g, ui = app2.ui, d = place && data_exports.BUILDINGS[m.type];
     let h;
     if (place) {
@@ -16876,6 +16946,7 @@ function touch(app2, IDLE2) {
     const b = e.target.closest("[data-h]"), h = b?.dataset.h;
     if (!h || b.disabled) return;
     if (h === "done") app2.setMode(IDLE2);
+    else if (h.startsWith("area:")) return app2.areaDo(h.slice(5));
     else if (h === "undo") app2.do("undo");
     else if (h === "info") more2 = !more2;
     else if (h === "turn") {
@@ -16932,6 +17003,13 @@ function touch(app2, IDLE2) {
       return;
     }
     if (pts.size > 2) return;
+    if (app2.mode.k === "area") {
+      app2.mouse.x = e.clientX;
+      app2.mouse.y = e.clientY;
+      one = { x: e.clientX, y: e.clientY, moved: 0, area: 1 };
+      app2.areaDrag("start");
+      return;
+    }
     const k = app2.mode.k, paint = k === "road" || k === "raze" || k === "ext" && app2.paints();
     one = { x: e.clientX, y: e.clientY, moved: 0, paint, t: performance.now() };
     if (placing()) return;
@@ -16973,6 +17051,7 @@ function touch(app2, IDLE2) {
     }
     app2.mouse.x = e.clientX;
     app2.mouse.y = e.clientY;
+    if (one.area) return app2.areaDrag("on");
     if (one.paint) {
       if (one.moved > 6) app2.paintTile();
       app2.hover();
@@ -16992,6 +17071,7 @@ function touch(app2, IDLE2) {
     const o = one;
     one = null;
     if (!o || e.type === "pointercancel") return;
+    if (o.area) return app2.areaDrag("end");
     if (o.paint) {
       if (o.moved <= 6) {
         app2.lastT = null;
@@ -17326,6 +17406,7 @@ var App = class {
     this.g = new Game({});
     this.ui = new UI(this);
     this.view = new View($2("#world"));
+    this.view.app = this;
     this.ui.icons = renderIcons(Object.keys(B7), GOOD_IDS);
     this.applyOpts();
     await store.init();
@@ -17550,6 +17631,75 @@ var App = class {
     } else this.setView(this.view_);
     this.hover();
     this.ui.render();
+    this.hand?.();
+  }
+  /* ---------- the area tool ---------- */
+  boxed() {
+    const a = this.mode.box, g2 = this.g;
+    if (!a) return { l: [], roads: [] };
+    const [x0, x1] = [Math.min(a[0], a[2]), Math.max(a[0], a[2])], [y0, y1] = [Math.min(a[1], a[3]), Math.max(a[1], a[3])];
+    const l = g2.buildings.filter((b) => b.x < x1 + 1 && b.x + b.w > x0 && b.y < y1 + 1 && b.y + b.h > y0), roads = [];
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x >= 0 && y >= 0 && x < N11 && y < N11 && g2.road[y * N11 + x]) roads.push(y * N11 + x);
+    return { l, roads };
+  }
+  areaDrag(phase) {
+    const at3 = this.view.at(this.mouse.x, this.mouse.y), m = this.mode, x = Math.max(0, Math.min(N11 - 1, at3[0])), y = Math.max(0, Math.min(N11 - 1, at3[1]));
+    if (m.moving) {
+      if (phase === "start") m.from = [x - (m.dx || 0), y - (m.dy || 0)];
+      m.dx = x - m.from[0];
+      m.dy = y - m.from[1];
+      const q = this.boxed();
+      m.err = this.g.moveGroup(q.l.map((b) => b.id), q.roads, m.dx, m.dy, true);
+    } else if (phase === "start") m.box = [x, y, x, y];
+    else if (m.box) {
+      m.box[2] = x;
+      m.box[3] = y;
+    }
+    if (phase === "end") m.done = true;
+    this.hand?.();
+  }
+  areaDo(what) {
+    const g2 = this.g, m = this.mode, q = this.boxed(), ui = this.ui, ids = q.l.map((b) => b.id);
+    if (what === "up") {
+      let n = 0, p = 0;
+      for (const b of [...q.l].sort((a, b2) => a.lvl - b2.lvl)) if (g2.canUp(b) && b.build <= 0) {
+        if (!g2.upgrade(b.id)) n++;
+      }
+      ui.toast(n ? `Upgraded ${n}.` : "Nothing here can be upgraded with what is in store.", n ? "good" : "info");
+    }
+    if (what === "home") {
+      let n = 0;
+      for (const b of q.l) if (B7[b.type].next && g2.unlocked(B7[b.type].next) && !g2.upgradeHome(b.id)) n++;
+      ui.toast(n ? `Rebuilding ${n} homes.` : "No home here can be rebuilt with what is in store.", n ? "good" : "info");
+    }
+    if (what.startsWith("prio")) {
+      const v = +what.slice(4);
+      for (const b of q.l) if (B7[b.type].workers) b.prio = v;
+      ui.toast(`Workers set to ${["off", "low", "normal", "high"][v]}.`, "good");
+    }
+    if (what === "move") {
+      m.moving = true;
+      m.dx = m.dy = 0;
+      m.err = "same";
+    }
+    if (what === "here") {
+      const e = g2.moveGroup(ids, q.roads, m.dx, m.dy);
+      if (!this.try(e, "place")) return;
+      m.box = [m.box[0] + m.dx, m.box[1] + m.dy, m.box[2] + m.dx, m.box[3] + m.dy];
+      m.moving = false;
+      m.dx = m.dy = 0;
+    }
+    if (what === "stay") {
+      m.moving = false;
+      m.dx = m.dy = 0;
+    }
+    if (what === "raze") return this.ask("Remove all of this?", `${q.l.filter((b) => b.type !== "hearth").length} buildings and ${q.roads.length} path tiles go. All of it is refunded, but only the last 40 can be brought back with Undo.`, "Remove", () => {
+      for (const b of q.l) if (b.type !== "hearth") g2.remove(b.id);
+      for (const k of q.roads) g2.setRoad(k % N11, Math.floor(k / N11), 0);
+      play("raze");
+      this.setMode(IDLE);
+    });
+    ui.render();
     this.hand?.();
   }
   // press a goal and it shows you where to begin
@@ -17881,6 +18031,10 @@ var App = class {
         this.paintTile();
       }
       if (this.mode.k === "build" && e.button === 0) drag.build = 1;
+      if (this.mode.k === "area" && e.button === 0) {
+        drag.area = 1;
+        this.areaDrag("start");
+      }
     });
     c.addEventListener("pointermove", (e) => {
       const dx = e.clientX - M2.x, dy = e.clientY - M2.y;
@@ -17889,6 +18043,7 @@ var App = class {
       if (drag) {
         drag.moved += Math.abs(dx) + Math.abs(dy);
         if (drag.paint) this.paintTile();
+        else if (drag.area) this.areaDrag("on");
         else if (drag.build) {
           const m = this.mode;
           if (drag.moved > 14 && m.k === "build") {
@@ -17913,6 +18068,7 @@ var App = class {
       const d = drag;
       drag = null;
       if (!d) return;
+      if (d.area) return this.areaDrag("end");
       if (d.b === 0 && !d.paint && !d.at && (d.moved <= 5 || d.build)) this.act(e.shiftKey);
       if (d.b === 2 && d.moved <= 5) {
         if (this.mode.k !== "none") this.setMode(IDLE);
@@ -18198,6 +18354,8 @@ var App = class {
         return this.setMode(this.mode.k === "build" && this.mode.type === v ? IDLE : { k: "build", type: v });
       case "road":
         return this.setMode(this.mode.k === "road" && this.mode.lvl === +v ? IDLE : { k: "road", lvl: +v });
+      case "area":
+        return this.setMode(this.mode.k === "area" ? IDLE : { k: "area" });
       case "raze":
         return this.setMode(this.mode.k === "raze" ? IDLE : { k: "raze" });
       case "undo":

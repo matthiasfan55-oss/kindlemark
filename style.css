@@ -167,3 +167,7 @@ button.dg{background:#7d5530;box-shadow:inset 3px 3px 0 #a47742,inset -3px -3px 
 .mn{margin-left:8px;display:flex}#top .mn button{display:grid;place-items:center;border-color:var(--line);background:var(--lake2)}.phone .mn{display:none}
 .touch:not(.phone) #nav{max-height:calc(100vh - 212px)}@media(max-height:860px){.touch:not(.phone) #nav button{min-height:36px;padding:3px 13px}}
 @media(max-width:900px){.mn{margin-left:2px}}
+
+#hand .go2{flex-wrap:wrap}#hand .seg button{min-height:40px}body:not(.touch) #hand .go2 button{min-height:36px;font-size:14px}body:not(.touch) #hand .seg button{min-height:32px}
+body.busy:not(.touch) #hand{bottom:168px}
+@media(max-width:900px){.touch:not(.phone) #bar .tabs button{padding:7px 6px;font-size:12.5px}}

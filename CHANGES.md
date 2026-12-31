@@ -53,3 +53,7 @@ New file: `src/deeds.js`. Edited: `src/data.js` (`deep_*` techs with `again`), `
 ## 7. Lands, callers, small life
 
 New files: `src/critters.js` (cats, butterflies, birds), `src/events.js` (twelve events). Edited: `src/data.js` and `src/world.js` (Dune sea, Scattered isles, The old caldera; the four old lands make exactly the same maps as before), `src/ui.js` (Menu button in the top bar).
+
+## 8. Area tool
+
+`src/sim.js` `moveGroup()`; `src/main.js` `boxed()`, `areaDrag()`, `areaDo()`; `src/touch.js` the card for it (also used with a mouse); `src/view.js` draws the box.
