@@ -4129,7 +4129,7 @@ var init_trials = __esm({
     ({ MAP: N3, T: T4, BUILDINGS: B2, TECHS: TECHS2, FOODS: FOODS2 } = data_exports);
     EMBERS = [0, 1, 1, 2];
     MEDAL = ["No medal", "Bronze", "Silver", "Gold"];
-    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street", "skies"];
+    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street", "skies", "digs"];
     GATHER = ["forager", "fishery", "farm", "woodcutter", "forester", "quarry", "claypit", "coppermine", "tinmine", "ironmine", "coalmine"];
     TWISTS = {
       winters: { say: "Three winters a year: spring, then winter, winter, winter." },
@@ -5442,6 +5442,285 @@ var init_skies = __esm({
   }
 });
 
+// ../kindlemark-site-full/src/ext/digs.js
+function dgSets(g2) {
+  return Object.keys(DG_SETS).filter((k) => DG_SETS[k].era <= g2.era);
+}
+function dgWhole(st, k) {
+  return DG_SETS[k].pieces.every((p) => st.found[p[0]]);
+}
+function dgSpot(g2, st) {
+  const h = g2.buildings.find((b) => b.type === "hearth");
+  if (!h) return null;
+  for (let i = 0; i < 300; i++) {
+    const a = g2.rand() * 6.283, r = 7 + g2.rand() * 19, x = Math.round(h.x + Math.cos(a) * r), y = Math.round(h.y + Math.sin(a) * r), k = y * MAP + x;
+    if (x < 3 || y < 3 || x > MAP - 4 || y > MAP - 4 || g2.occ[k] || g2.road[k] || ![T.GRASS, T.SAND, T.FERTILE].includes(g2.terrain[k])) continue;
+    if (st.sites.some((q) => Math.hypot(q.x - x, q.y - y) < 5)) continue;
+    return [x, y];
+  }
+  return null;
+}
+// a fresh piece most of the time, so sets do get finished
+function dgPiece(g2, st, not) {
+  const all = dgSets(g2).flatMap((k) => DG_SETS[k].pieces.map((p) => p[0])).filter((p) => !not.includes(p)), miss = all.filter((p) => !st.found[p]);
+  const pool = miss.length && g2.rand() < 0.75 ? miss : all;
+  return pool.length ? pool[g2.rand() * pool.length | 0] : null;
+}
+function dgNew(g2, st) {
+  const at3 = dgSpot(g2, st);
+  if (!at3) return false;
+  const items = [], used = /* @__PURE__ */ new Set(), n = 2 + (g2.rand() < 0.45 ? 1 : 0);
+  for (let i = 0; i < n; i++) {
+    const p = dgPiece(g2, st, items.map((q) => q.p));
+    if (!p) break;
+    for (let t2 = 0; t2 < 80; t2++) {
+      const [w, h] = DG_SHAPES[g2.rand() * DG_SHAPES.length | 0], x = g2.rand() * (DG_W - w + 1) | 0, y = g2.rand() * (DG_H - h + 1) | 0, cells = [];
+      for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) cells.push((y + b) * DG_W + x + a);
+      if (cells.some((c) => used.has(c))) continue;
+      cells.forEach((c) => used.add(c));
+      items.push({ p, x, y, w, h });
+      break;
+    }
+  }
+  if (!items.length) return false;
+  const hard = Array.from({ length: DG_W * DG_H }, () => g2.rand() < 0.16 ? 2 : 1);
+  st.sites.push({ id: ++st.seq, x: at3[0], y: at3[1], items, left: hard, n: 0 });
+  return true;
+}
+function dgCells(q) {
+  const o = [];
+  for (let b = 0; b < q.h; b++) for (let a = 0; a < q.w; a++) o.push((q.y + b) * DG_W + q.x + a);
+  return o;
+}
+function dgStaffed(g2) {
+  return g2.buildings.some((b) => b.type === "dg_camp" && b.build <= 0 && b.staff > 0);
+}
+function dgStroke(g2, st, id, i) {
+  const q = st.sites.find((s2) => s2.id === +id);
+  i = +i;
+  if (!q) return "That dig is closed.";
+  if (!(q.left[i] > 0)) return null;
+  if (!dgStaffed(g2)) return "The digging camp needs workers.";
+  if (st.str < 1) return "The crew is resting. They get a stroke back every few seconds.";
+  st.str -= 1;
+  q.left[i]--;
+  q.n++;
+  for (const it of q.items) if (!it.got && dgCells(it).every((c) => q.left[c] <= 0)) {
+    it.got = 1;
+    const had = st.found[it.p] || 0, nm = DG_NAME[it.p];
+    st.found[it.p] = had + 1;
+    st.total++;
+    if (had) {
+      st.spare++;
+      g2.say(`Another ${nm.toLowerCase()}. It goes with the spares.`, "good");
+    } else {
+      g2.say(`Found: ${nm}.`, "great");
+      const k = Object.keys(DG_SETS).find((s2) => DG_SETS[s2].pieces.some((p) => p[0] === it.p));
+      if (dgWhole(st, k)) {
+        g2.say(`${DG_SETS[k].name} is complete.${dgMuseum(g2) ? ` ${DG_SETS[k].desc}.` : " Build a museum to put it on show."}`, "great");
+        g2.computeMods();
+      }
+    }
+    g2.emit("dug", it.p);
+  }
+  if (q.items.every((it) => it.got)) {
+    st.sites.splice(st.sites.indexOf(q), 1);
+    st.done++;
+    st.next = Math.max(st.next, g2.time + 90);
+    const c = Math.round(10 * Math.pow(g2.era + 1, 1.7));
+    g2.coins += c;
+    st.last = { items: q.items, id: q.id };
+    g2.say(`Dig finished. +${c} coins.`, "good");
+  }
+  return null;
+}
+function dgMuseum(g2) {
+  return g2.buildings.some((b) => b.type === "dg_museum" && b.build <= 0);
+}
+function dgBoard(ui, g2, st, q) {
+  let h = "";
+  for (let i = 0; i < DG_W * DG_H; i++) {
+    const it = q.items.find((o) => dgCells(o).includes(i)), x = i % DG_W, y = i / DG_W | 0;
+    if (q.left[i] > 0) {
+      h += `<button class="dg ${q.left[i] > 1 ? "hard" : ""}" data-a="x-digs" data-v="dig:${q.id}:${i}" aria-label="Row ${y + 1}, column ${x + 1}, ${q.left[i] > 1 ? "stony" : "earth"}"></button>`;
+      continue;
+    }
+    if (it) {
+      const s2 = `background-image:url(${dgIcon(it.p, 1)});background-size:${it.w * 100}% ${it.h * 100}%;background-position:${it.w > 1 ? (x - it.x) / (it.w - 1) * 100 : 0}% ${it.h > 1 ? (y - it.y) / (it.h - 1) * 100 : 0}%`;
+      h += `<span class="dg bit ${it.got ? "got" : ""}" style="${s2}"></span>`;
+    } else {
+      let n = 0;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const X = x + a, Y = y + b;
+        if (X >= 0 && Y >= 0 && X < DG_W && Y < DG_H && q.items.some((o) => dgCells(o).includes(Y * DG_W + X))) n++;
+      }
+      h += `<span class="dg open">${n || ""}</span>`;
+    }
+  }
+  return `<div class="digbox">${h}</div>`;
+}
+var DG_W, DG_H, DG_SHAPES, DG_SETS, DG_NAME, digs_default;
+var init_digs = __esm({
+  "../kindlemark-site-full/src/ext/digs.js"() {
+    init_data();
+    DG_W = 7;
+    DG_H = 5;
+    DG_SHAPES = [[1, 2], [2, 1], [2, 2], [3, 1], [1, 3], [2, 2]];
+    DG_SETS = {
+      fire: { era: 1, name: "The First Fire", desc: "All work +5%", fx: { prod: 0.05 }, text: "Somebody camped here long before you did. They were cold, too.", pieces: [["flint", "Flint striker"], ["needle", "Bone needle"], ["pebble", "Painted pebble"], ["bowl", "Ash bowl"]] },
+      river: { era: 1, name: "The River People", desc: "Fishing +20%, foragers +10%", fx: { fish: 0.2, forage: 0.1 }, text: "They named every bend of the water. None of the names were kept.", pieces: [["whistle", "Reed whistle"], ["hook", "Shell fish-hook"], ["boat", "Clay boat"], ["weight", "Net weight"]] },
+      queen: { era: 2, name: "The Potter Queen", desc: "Happiness +4", fx: { happy: 4 }, text: "She ruled eleven streets, and signed the bottom of every cup.", pieces: [["cup", "Spiral cup"], ["comb", "Queen’s comb"], ["bead", "Blue bead"], ["crown", "Broken crown"]] },
+      walkers: { era: 2, name: "The Bronze Walkers", desc: "Carriers 10% faster", fx: { speed: 0.1 }, text: "They crossed the whole world on foot, and stopped here for lunch.", pieces: [["mirror", "Bronze mirror"], ["bit", "Horse bit"], ["disc", "Star disc"], ["pin", "Cloak pin"]] },
+      sleep: { era: 3, name: "The Long Sleep", desc: "Knowledge +12%", fx: { know: 0.12 }, text: "Before people there was a warm sea here, and it was very full.", pieces: [["fern", "Fern in stone"], ["shell", "Coiled shell"], ["tooth", "Great tooth"], ["wing", "Small wing"]] },
+      sky: { era: 4, name: "Sky Metal", desc: "All work +8%, trade prices 10% better", fx: { prod: 0.08, trade: 0.1 }, text: "Nobody can say who made these, or when. They are still warm.", pieces: [["rings", "Dial of rings"], ["eye", "Glass eye"], ["hum", "Humming stone"], ["key", "Key with no lock"]] }
+    };
+    DG_NAME = Object.fromEntries(Object.values(DG_SETS).flatMap((q) => q.pieces));
+    digs_default = {
+      id: "digs",
+      name: "Old Ground",
+      blurb: "Mounds in the valley hide things from long ago. Dig them out piece by piece and fill a museum.",
+      content: {
+        buildings: {
+          dg_camp: { name: "Digging camp", cat: "town", w: 2, h: 2, cost: { wood: 24, stone: 10 }, time: 10, workers: 2, unique: true, desc: "A crew with trowels and patience. While it has workers you can dig at any mound in the valley." },
+          dg_museum: { name: "Museum", cat: "town", w: 3, h: 2, cost: { bricks: 24, planks: 20, stone: 24 }, time: 20, workers: 2, unique: true, aura: { r: 10, happy: 6 }, desc: "Puts finished sets on show, which is when they start to help the city. Visitors leave coins: more for every different piece." }
+        },
+        techs: {
+          dg_digging: { era: 1, name: "Digging", cost: 200, req: ["clayage"], unlock: ["dg_camp"], desc: "Old Ground: find out what the mounds are hiding." },
+          dg_museums: { era: 2, name: "Museums", cost: 1300, req: ["dg_digging", "brickmaking"], unlock: ["dg_museum"] }
+        },
+        goals: [
+          { id: "dg_first", text: "Dig something out of the ground", hint: "Learn Digging and build a digging camp, then open a mound.", give: { coins: 40 }, test: (g2) => [Math.min(1, g2.x.digs.total), 1], when: (g2) => !!g2.done.dg_digging },
+          { id: "dg_set", text: "Complete a set of finds", give: { coins: 200 }, test: (g2) => [Math.min(1, Object.keys(DG_SETS).filter((k) => dgWhole(g2.x.digs, k)).length), 1], when: (g2) => g2.x.digs.total >= 2 },
+          { id: "dg_all", text: "Fill the museum: all 24 finds", give: { coins: 5e3 }, test: (g2) => [Object.keys(g2.x.digs.found).length, 24], when: (g2) => Object.keys(g2.x.digs.found).length >= 8 }
+        ],
+        events: [
+          {
+            id: "dg_kid",
+            title: "Look what I found",
+            text: "A small girl has a large bone and a dog who wants it back.",
+            a: ["Ask where she got it", "Six more strokes for the digging crew"],
+            b: ["Let the dog have it", "+8 happiness for 3 minutes"],
+            when: (g2) => g2.buildings.some((b) => b.type === "dg_camp"),
+            do: (g2, w) => {
+              if (w === "a") g2.x.digs.str = Math.min(DG_MOST + 6, g2.x.digs.str + 6);
+              else g2.buff("A very happy dog", { happy: 8 }, 180);
+              return null;
+            }
+          }
+        ]
+      },
+      init: () => ({ sites: [], found: {}, spare: 0, str: 12, total: 0, done: 0, seq: 0, next: 0, last: null }),
+      on(g2, st, type, d) {
+        // built over: the mound is lost, another turns up later
+        if (type === "place" || type === "move") st.sites = st.sites.filter((q) => !(q.x >= d.x && q.x < d.x + d.w && q.y >= d.y && q.y < d.y + d.h));
+      },
+      mods(g2, st, add) {
+        if (g2.buildings && dgMuseum(g2)) for (const k in DG_SETS) if (dgWhole(st, k)) add(DG_SETS[k].fx);
+      },
+      second(g2, st) {
+        const mus = dgMuseum(g2);
+        if (mus !== st.mus) {
+          st.mus = mus;
+          g2.computeMods();
+        }
+        if (mus && !g2.still) g2.coins += Object.keys(st.found).length * 0.02 * (g2.era + 1);
+        if (dgStaffed(g2) && st.str < DG_MOST) st.str = Math.min(DG_MOST, st.str + 1 / 9);
+        if (g2.quiet || g2.still || !g2.done.dg_digging) return;
+        if (st.sites.length < 3 && g2.time >= st.next) {
+          st.next = g2.time + (st.done || st.sites.length > 1 ? 150 : 5);
+          if (dgNew(g2, st) && st.sites.length === 1) g2.say("There is an old mound out in the valley. Something is under it.", "info");
+        }
+      },
+      advice(g2, st, add) {
+        if (st.sites.length && st.str >= DG_MOST - 0.01 && dgStaffed(g2)) add(1, "The digging crew is rested and ready");
+      },
+      explain(g2, st, b) {
+        if (b.type !== "dg_camp") return null;
+        return b.staff ? ["ok", `${Math.floor(st.str)} of ${DG_MOST} strokes ready. ${st.sites.length} mound${st.sites.length === 1 ? "" : "s"} known.`] : ["bad", "The crew has no workers."];
+      },
+      inspect(ui, g2, st, b) {
+        return b.type === "dg_camp" || b.type === "dg_museum" ? `<section>${ui.kit.btn("open", "digs", b.type === "dg_camp" ? "Go and dig" : "See the finds", "go wideb")}</section>` : "";
+      },
+      pick(app2, g2, st, at3) {
+        const q = st.sites.find((s2) => Math.abs(at3[2] - s2.x - 0.5) < 0.9 && at3[3] > s2.y - 0.5 && at3[3] < s2.y + 1.1);
+        if (!q) return false;
+        app2.ui.open("digs", q.id);
+        return true;
+      },
+      book: {
+        label: "Digs",
+        key: "E",
+        title: "Old Ground",
+        show: (g2) => !!g2.done.dg_digging,
+        dot: (g2, st) => st.sites.length > 0 && st.str >= DG_MOST - 0.01 && dgStaffed(g2),
+        side: (ui, g2, st) => `<span class="mute">${Object.keys(st.found).length} of 24 finds, ${st.done} dig${st.done === 1 ? "" : "s"} finished</span>`,
+        html(ui, g2, st, arg) {
+          const { btn: btn2, bar: bar2 } = ui.kit, camp = g2.buildings.some((b) => b.type === "dg_camp" && b.build <= 0), q = st.sites.find((s2) => s2.id === +(arg ?? st.at)) || st.sites[0];
+          if (q) st.at = q.id;
+          const pick2 = st.sites.length > 1 ? `<div class="seg" style="margin-bottom:9px">${st.sites.map((s2, i) => btn2("x-digs", `at:${s2.id}`, `Mound ${i + 1}`, s2 === q ? "on" : "")).join("")}</div>` : "";
+          const strokes = `<div class="row"><b class="grow">Strokes</b><span>${Math.floor(st.str)} of ${DG_MOST}</span></div>${bar2(st.str / DG_MOST, "s")}`;
+          const board = !camp ? `<p>${g2.unlocked("dg_camp") ? "Build a digging camp (Town) and the crew can start on the mounds." : "Study Digging first."}</p>` : !q ? "<p>No mounds known just now. The crew is out looking.</p>" : `${pick2}${dgBoard(ui, g2, st, q)}`;
+          const info = camp && q ? `<div class="menu">${strokes}<p>${q.items.length} thing${q.items.length > 1 ? "s" : ""} buried here, ${q.items.filter((i) => i.got).length} found.</p><p class="mute">A number counts the squares around it that hide something. Stony squares take two strokes. A thing is yours when all of it is clear.</p>${btn2("x-digs", `see:${q.id}`, "Show it on the map")}</div>` : camp ? `<div class="menu">${strokes}</div>` : "";
+          const miss = dgSets(g2).flatMap((k) => DG_SETS[k].pieces.map((p) => p[0])).filter((p) => !st.found[p]);
+          const sets = Object.keys(DG_SETS).map((k) => {
+            const S3 = DG_SETS[k], got = S3.pieces.filter((p) => st.found[p[0]]).length, open2 = S3.era <= g2.era;
+            return `<div class="card" ${open2 || got ? "" : 'style="opacity:.6"'}><b>${open2 || got ? S3.name : "Something older"}</b><span class="mute">${open2 || got ? S3.text : `Turns up from the ${ERAS[S3.era].name}.`}</span><div class="finds">${S3.pieces.map(([p, n]) => `<span title="${n}">${st.found[p] ? `<img src="${dgIcon(p)}" alt="${n}">` : '<i>?</i>'}<small>${st.found[p] ? n : ""}</small></span>`).join("")}</div><span class="${got === 4 ? st.mus ? "good" : "warn" : "mute"}">${S3.desc}${got === 4 && !st.mus ? ", once it is in a museum" : ""}</span></div>`;
+          }).join("");
+          return `<div class="digs"><div>${board}</div>${info}</div><h3 style="margin:18px 0 4px">Finds</h3><p class="mute">${st.mus ? `On show in the museum. Visitors leave ${ui.kit.num(Object.keys(st.found).length * 1.2 * (g2.era + 1))} coins a minute.` : "Sets help the city once they stand in a museum (Age of Bronze)."}${st.spare ? ` You have ${st.spare} spare${st.spare > 1 ? "s" : ""}.` : ""}</p>${st.spare >= 3 && miss.length ? `<p style="margin-top:6px">${btn2("x-digs", "swap", "Trade 3 spares for a piece you are missing", "go")}</p>` : ""}<div class="cards" style="margin-top:8px">${sets}</div>`;
+        }
+      },
+      actions: {
+        dig(app2, g2, st, id, i) {
+          const n = st.total, r = dgStroke(g2, st, id, i);
+          if (!r) play(st.total > n ? "goal" : "road");
+          return r;
+        },
+        at(app2, g2, st, id) {
+          st.at = +id;
+          app2.ui.modal.arg = void 0;
+          return null;
+        },
+        see(app2, g2, st, id) {
+          const q = st.sites.find((s2) => s2.id === +id);
+          app2.ui.close();
+          if (q) app2.view.focus(q);
+          return null;
+        },
+        swap(app2, g2, st) {
+          const miss = dgSets(g2).flatMap((k) => DG_SETS[k].pieces.map((p) => p[0])).filter((p) => !st.found[p]);
+          if (st.spare < 3 || !miss.length) return "You need 3 spares.";
+          const p = miss[g2.rand() * miss.length | 0];
+          st.spare -= 3;
+          st.found[p] = 1;
+          g2.say(`A collector swapped you: ${DG_NAME[p]}.`, "great");
+          g2.computeMods();
+          return null;
+        }
+      },
+      demo(g2, st) {
+        g2.done.dg_digging = g2.done.dg_museums = 1;
+        g2.unlockCache = null;
+        const h = g2.buildings.find((b) => b.type === "hearth");
+        for (const type of ["dg_camp", "dg_museum"]) out: for (let r = 2; r < 14; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || g2.canPlace(type, h.x + dx, h.y + dy)) continue;
+          const q = g2.place(type, h.x + dx, h.y + dy, 0, true);
+          if (q.b) {
+            q.b.build = 0;
+            q.b.staff = 2;
+          }
+          break out;
+        }
+        for (const p of ["flint", "needle", "pebble", "bowl", "whistle", "boat", "cup"]) st.found[p] = 1;
+        st.total = 7;
+        st.spare = 3;
+        st.str = 24;
+        while (st.sites.length < 2 && dgNew(g2, st)) ;
+      }
+    };
+  }
+});
+var DG_MOST = 24;
+
 // ../kindlemark-site-full/src/ext/index.js
 var EXTS, MODKEYS, own;
 var init_ext = __esm({
@@ -5455,8 +5734,9 @@ var init_ext = __esm({
     init_folk();
     init_street();
     init_skies();
+    init_digs();
     init_trials();
-    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, skies_default, trials_default];
+    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, skies_default, digs_default, trials_default];
     MODKEYS = [];
     own = (kind, id, e) => {
       if (id in kind) throw new Error(`Expansion ${e.id}: "${id}" already exists`);
@@ -14186,8 +14466,111 @@ var skies_view_default = {
   }
 };
 
+// ../kindlemark-site-full/src/ext/digs.view.js
+init_digs();
+// 12 x 12 finds. Letters: k dark, a to e a ramp from dark to light, then x y z a second colour
+var DG_ART = {
+  flint: ["slate", "fire", [".......ee...", "......edd...", ".....edcc...", "....eddcb...", "...eddccb...", "..eddccbb...", ".eddccbb..z.", ".dccbbb..zyz", ".cbbbb..zyx.", "..bbb..zyx..", "......zyx...", ".....z......"]],
+  needle: ["plaster", "red", ["..........ee", ".........ede", "........ed.e", ".......edee.", "......edd...", ".....edd....", "....edd..yy.", "...edd..y..y", "..edd..y...y", ".edd..y...y.", "edd..y..yy..", "dd...yyy...."]],
+  pebble: ["stone", "red", ["............", "...eeeee....", "..eddddddd..", ".eddyddydcc.", ".edydyydydc.", "edddyddyddcc", "edyyyyyyyycc", "eddyddddydcb", ".ddydyydycc.", ".cdddyydccb.", "..cccccccb..", "...bbbbbb..."]],
+  bowl: ["brick", "stone", ["............", "..zzyyyzz...", ".zyxxxxxyz..", "eyxxxxxxxyec", "edyyyyyyyydc", "eddddddddccb", ".eddddddccb.", ".edaeadaccb.", "..dddddccb..", "...dcccbb...", "....bbbb....", "............"]],
+  whistle: ["gold", "green", ["e..e........", "ed.ed.e.....", "ed.ed.ed.e..", "edcedcedced.", "edcedcedcedc", "yyyyyyyyyyyy", "zzzzzzzzzzzz", "edcedcedcedc", "edcedc.dc.c.", "edcedc......", "edc.........", ".dc........."]],
+  hook: ["plaster", "pink", [".eee........", "e...e.......", "ez..e.......", ".eee........", "..ed........", "..edz.......", "..ed.....e..", "..edz...ed..", "..edd...edc.", "...edd.ed.c.", "....eddd....", ".....ccc...."]],
+  boat: ["brick", "blue", [".....e......", ".....ed.....", ".....e.d....", ".....e..d...", ".....eddd...", ".....e......", "e....e....e.", "ed...e...ed.", "eddddddddddc", ".edadadadcc.", "..dddddccc..", "yzyyzyyzyyzy"]],
+  weight: ["stone", "wood", ["....zz......", "...z..z.....", "...z..y.....", "...eeee.....", "..edyydd....", ".edyyyydc...", ".edyddydc...", "eddyddyddc..", "eddddddddcb.", "edddddddccb.", ".cccccccbb..", "..bbbbbbb..."]],
+  cup: ["brick", "plaster", ["..eeeeeeee..", ".edbbbbbbdc.", ".eddddddddcc", ".edzzzzzdc.c", ".ezdddddzc.c", ".ezdzzzdzc.c", ".ezdzdzdzcc.", ".ezdzdddzc..", ".edzzzzzdc..", "..eddddcc...", "...ecccc....", "..eccccccc.."]],
+  comb: ["plaster", "teal", ["...eeeeee...", "..ezdddzdc..", ".eddzddzddc.", "eddddzzddddc", "eyyyyyyyyyyc", "eddddddddddc", "ed.d.d.d.d.c", "ed.d.d.d.d.c", "ed.d.d.d.d.c", "ed.d.d.d.d.c", ".d.d.d.d.d..", ".c.c.c.c.c.."]],
+  bead: ["blue", "gold", ["....zzzz....", "...z....z...", "..z......z..", "..y......y..", "..y.eeee.y..", "...eeddddy..", "..eedzddcc..", ".eedaaddccb.", ".eddaaddccb.", ".edddddcccb.", "..ddddcccb..", "...bbbbbb..."]],
+  crown: ["gold", "red", ["............", ".e....e.....", ".ee..eed..e.", ".ede.edd.ed.", ".eddedddddd.", ".edddddddd..", ".edydydyd...", ".edddddddd..", ".eeeeeeeeec.", ".dccccccccb.", "............", "............"]],
+  mirror: ["gold", "ice", ["...eeeee....", "..eyyyyyd...", ".eyzzyyyyd..", ".eyzyyyyyd..", ".eyyyyyyxd..", ".eyyyyyxxd..", "..eyyyxxd...", "...eddddd...", ".....ed.....", ".....ed.....", "....eddd....", ".....cc....."]],
+  bit: ["autumn", "wood", ["ee........ee", "e.e......e.e", "e.d......d.e", "ddddddddddcc", "ccccddccccbb", "e.d......d.e", "e.c......c.e", "ee........cc", ".y........y.", ".y........y.", ".yy......yy.", "..y......y.."]],
+  disc: ["teal", "gold", ["...dddddd...", "..dddddzdd..", ".ddzdddddcc.", "ddddddyyddcc", "dzdddyyzddcc", "ddddyyzdddcb", "ddddyyzdzdcb", "dddddyyzddcb", "dddzddyyddbb", ".dddddddcbb.", "..dzddddbb..", "...cccbbb..."]],
+  pin: ["autumn", "teal", ["......eeee..", ".....eyyzd..", "....eyyyzyd.", "....eyyyyyd.", "....eyyyxyd.", ".....eyyyd..", ".....edddd..", "....ed......", "...ed.......", "..ed........", ".ed.........", "ed.........."]],
+  fern: ["rock", "coal", ["eeeeeeeeeee.", "edddydddddcc", "edyddyddyddc", "eddyyyyydddc", "eddddyddddcc", "edyddyddydcb", "eddyyyyyddcb", "eddddydddccb", "edyddyddydcb", "eddyyyyydccb", "eddddydddcbb", ".cccccbbbbb."]],
+  shell: ["sand", "rock", ["...eeeeee...", "..eddddddd..", ".edyddddydc.", "eddyccccyddc", "edyceeeecydc", "eddceddecddc", "edyceydeccdc", "eddcedddcydb", "edyccccccddb", ".edyddydyccb", "..dddddccb..", "...cccbbb..."]],
+  tooth: ["plaster", "wood", ["zyyyyyyyyyx.", "zyyyyyyyyxx.", "eeddddddccc.", ".edddddddcc.", ".eedddddcc..", "..edddddcc..", "..eeddddc...", "...edddcc...", "...eeddc....", "....eddc....", "....eec.....", ".....e......"]],
+  wing: ["rock", "coal", ["eeeeeeeeeeee", "eddddddddddc", "edyydddddddc", "eddyyyyddddc", "edddydyyyddc", "eddyddydyydc", "eddydydydydc", "edyddydyddcc", "edyydyydyddc", "eddyyyyyyddb", "edddddddddcb", "cccccccccbbb"]],
+  rings: ["metal", "gold", ["....eeee....", "..eed..dee..", ".ed.yyyy.dc.", ".e.yy..zy.c.", "ed.y.ee.y.dc", "e.y.ezzd.y.c", "e.y.ezzd.y.c", "ed.y.dd.y.cb", ".d.zy..yy.c.", ".dc.yyyy.cb.", "..ccd..dcb..", "....cccc...."]],
+  eye: ["ice", "blue", ["............", "...eeeeee...", ".eeeddddddc.", "eeedyyyyddcc", "eedyyxxyydcc", "eddyxaaxydcc", "eddyxaaxydcb", "edddyxxyddcb", ".eddyyyydcb.", "..ddddddcb..", "...cccbbb...", "............"]],
+  hum: ["slate", "ice", [".z...zz...z.", "..z......z..", "....eeee....", "z..eddddc..z", "..eddzzddc..", ".eddzddzdcc.", ".edzddddzcb.", ".eddzddzdcb.", "..eddzzdcb..", "z..dcccbb..z", "..z......z..", ".z...zz...z."]],
+  key: ["metal", "teal", ["..eeee......", ".edyydd.....", "ed.zz.dc....", "edyzzydc....", "ed.yy.dc....", ".edyydc.....", "..eddc......", "...ed.......", "...ed.......", "...eddd.....", "...ed.......", "...eddd....."]]
+};
+var dgUrls = {};
+function dgIcon(p, soil) {
+  const key = p + (soil ? 1 : 0);
+  if (!dgUrls[key]) {
+    const [a, b, rows] = DG_ART[p], A = C[a], B7_ = C[b], q = new Px(16, 16);
+    q.stamp(2, 2, rows, { a: A[0], b: A[1], c: A[2], d: A[3], e: A[5], x: B7_[1], y: B7_[3], z: B7_[5] });
+    q.outline();
+    const c = q.canvas(), o = Object.assign(document.createElement("canvas"), { width: 96, height: 96 }), x = o.getContext("2d");
+    x.imageSmoothingEnabled = false;
+    if (soil) {
+      x.fillStyle = css(C.soil[1]);
+      x.fillRect(0, 0, 96, 96);
+    }
+    x.drawImage(c, 0, 0, 96, 96);
+    dgUrls[key] = o.toDataURL();
+  }
+  return dgUrls[key];
+}
+var dgMound = () => fkPic("mound", 40, 30, (p) => {
+  p.oval(20, 24, 18, 5, C.grass[2]).ball(20, 20, 16, 11, C.green, 1, 4);
+  for (let i = 0; i < 18; i++) p.v_(6 + hash(i, 1, 6) * 28, 12 + hash(i, 2, 6) * 14, 2, C.green[i % 2 ? 4 : 1]);
+  p.stamp(13, 2, ["..eee..", ".eddcc.", ".edxcc.", ".ddxcb.", ".dxxxb.", ".ddccb.", "..dccb.", ".ddccb.", ".ddccbb"], { e: C.stone[5], d: C.stone[4], c: C.stone[3], b: C.stone[1], x: C.teal[3] });
+  p.stamp(24, 7, [".ee.", "eddc", "edcb", "ddcb", "ddcb"], { e: C.stone[5], d: C.stone[4], c: C.stone[3], b: C.stone[1] });
+  p.oval(20, 24, 6, 3, C.soil[1]).h_(16, 22, 8, C.soil[3]);
+});
+var dgTrowel = () => fkPic("trowel", 18, 22, (p) => p.stamp(3, 2, ["....ww....", "...wrrw...", "...wrrw...", "...wrrw...", "....ww....", "....mm....", "....mm....", "..mmmmmm..", ".mlllllnm.", ".mllllnnm.", "..mlllnm..", "..mllnnm..", "...mlnm...", "...mlnm...", "....mm...."], { w: C.wood[2], r: C.red[3], m: C.metal[2], l: C.metal[5], n: C.metal[4] }));
+var digs_view_default = {
+  sprites: {
+    dg_camp: { up: 34, frames: 4, fps: 3, draw(p, f) {
+      const b = 34 + 64;
+      p.patch(40, b - 22, 37, 23, C.soil, 3).floor();
+      // the trench, with string around it
+      p.rect(42, b - 26, 30, 20, C.soil[0]).rect(44, b - 23, 26, 16, C.soil[1]).h_(42, b - 26, 30, C.soil[4]).dither(45, b - 22, 24, 14, C.soil[1], C.soil[2], 0.4);
+      p.stamp(50, b - 20, [".ee...ee.", "edde.edde", ".eddeddc.", "..edddc..", ".eddeddc.", "ecce.ecce", ".cc...cc."], { e: C.plaster[5], d: C.plaster[4], c: C.plaster[2] });
+      for (const [x, y] of [[40, 28], [73, 28], [40, 4], [73, 4]]) p.v_(x, b - y - 5, 7, C.wood[4]);
+      p.h_(41, b - 31, 32, C.plaster[4]).h_(41, b - 7, 32, C.plaster[4]).v_(40, b - 32, 24, C.plaster[3]).v_(73, b - 32, 24, C.plaster[3]);
+      // tent
+      for (let j = 0; j < 34; j++) p.h_(22 - (j * 0.5 | 0), b - 60 + j, (j * 0.5 | 0) * 2 + 2, C.sand[j % 9 === 8 ? 2 : 4]).h_(22, b - 60 + j, (j * 0.5 | 0) + 1, C.sand[j % 9 === 8 ? 1 : 3]);
+      for (let j = 0; j < 20; j++) p.h_(22 - (j * 0.25 | 0), b - 46 + j, (j * 0.25 | 0) * 2 + 1, C.coal[1]);
+      p.v_(22, b - 66, 7, C.wood[2]).stamp(23, b - 66 + (f & 1), ["rrrr.", "rrrrr", "rrr.."], { r: C.teal[3] });
+      worker(p, 38, b - 10, C.gold, C.thatch, f % 3, "spade");
+      worker(p, 64, b - 27, C.red, C.wood, 0, "");
+      p.crate(5, b - 4, 9).crate(15, b - 2, 8).stamp(6, b - 18, [".eee.", "edddc", "edddc", ".dcc."], { e: C.brick[5], d: C.brick[3], c: C.brick[2] });
+      heap(p, 32, b - 1, 7, 7, C.soil, 4);
+    } },
+    dg_museum: { up: 44, frames: 2, fps: 1, draw(p, f) {
+      const b = 44 + 64;
+      p.cobble(12, b - 14, 88, 13).floor();
+      p.rect(8, b - 14, 96, 4, C.stone[4]).h_(8, b - 14, 96, C.stone[5]).rect(5, b - 10, 102, 4, C.stone[3]).h_(5, b - 10, 102, C.stone[5]).h_(5, b - 7, 102, C.stone[1]);
+      p.wall("plaster", 12, b - 54, 88, 40);
+      p.roof(6, b - 82, 100, 30, C.teal, "slate", 8).eave(12, b - 52, 88, 3);
+      p.window(17, b - 42, 10, 16).window(85, b - 42, 10, 16);
+      p.rect(33, b - 56, 46, 44, C.plaster[3]).rect(35, b - 52, 42, 38, C.coal[1]);
+      p.door(49, b - 34, 14, 20, C.red).glow(49, b - 34, 14, 3, C.fire[4]);
+      for (const x of [34, 44, 63, 73]) {
+        p.rect(x, b - 52, 6, 38, C.plaster[4]).v_(x, b - 52, 38, C.plaster[5]).v_(x + 4, b - 52, 38, C.plaster[3]).v_(x + 5, b - 52, 38, C.plaster[2]);
+        p.rect(x - 1, b - 54, 8, 3, C.plaster[5]).rect(x - 1, b - 16, 8, 3, C.plaster[4]);
+      }
+      p.pediment(56, b - 76, 26, 18, "plaster").gable(56, b - 84, 30, 20, 5, C.teal, "slate").rect(30, b - 58, 53, 4, C.plaster[5]).h_(30, b - 55, 53, C.plaster[2]);
+      p.stamp(49, b - 71, ["....ooooo....", "..oogggggoo..", ".oggooooogggo", ".ogog...ogggo", "oggo.ooo.oggo", "oggo.ogo.oggo", ".oggo...oggo.", "..oggooogggo.", "...ooggggoo..", ".....oooo...."], { o: C.gold[2], g: C.gold[4] });
+      for (const x of [22, 88]) p.rect(x - 3, b - 62, 7, 16, C.red[3]).v_(x - 3, b - 62, 16, C.red[4]).v_(x + 3, b - 62, 16, C.red[1]).set(x, b - 46 + (f & 1), C.red[2]).rect(x - 1, b - 58, 3, 5, C.gold[4]);
+      p.bush(9, b - 13, 5, 5, C.leaf, C.pink[3]).bush(103, b - 13, 5, 5, C.leaf, C.gold[4]);
+      worker(p, 28, b - 3, C.blue, C.coal, 0, "");
+    } }
+  },
+  frame(v, g2, st) {
+    for (const q of st.sites) {
+      v.put(dgMound(), (q.x + 0.5) * 32, (q.y + 1) * 32);
+      // a trowel hops above it, in front of any tree
+      v.put(dgTrowel(), (q.x + 0.5) * 32, (q.y + 1) * 32 + 400, { ns: 1, dy: -432 - Math.round(Math.abs(Math.sin(v.clock * 2 + q.id)) * 3) });
+    }
+  }
+};
+
 // ../kindlemark-site-full/src/ext/index.view.js
-var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, skies: skies_view_default, trials: trials_view_default };
+var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, skies: skies_view_default, digs: digs_view_default, trials: trials_view_default };
 
 // ../kindlemark-site-full/src/view.js
 var { MAP: N8, T: T6, BUILDINGS: BUILDINGS4, TICK: TICK4 } = data_exports;
@@ -15624,6 +16007,20 @@ var UI = class {
       if (o) c = o.type === "hearth" ? [255, 120, 30] : cats[B4[o.type].cat] || [255, 255, 255];
       im.data.set([c[0], c[1], c[2], 255], k * 4);
     }
+    // things worth a visit
+    const dot = (a, b, c) => {
+      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (a + i < 72 && b + j < 72) im.data.set([...c, 255], ((b + j) * 72 + a + i) * 4);
+    };
+    for (const q of g2.x.digs?.sites || []) dot(q.x, q.y, [255, 240, 120]);
+    for (const q of g2.x.folk?.open || []) {
+      const b = g2.byId.get(q.home);
+      if (b) dot(b.x, b.y, [255, 255, 255]);
+    }
+    for (const q of g2.x.skies?.fires || []) {
+      const b = g2.byId.get(q.id);
+      if (b) dot(b.x, b.y, [255, 60, 40]);
+    }
+    if (g2.x.skies?.star) dot(g2.x.skies.star.x, g2.x.skies.star.y, [255, 255, 200]);
     x.putImageData(im, 0, 0);
   }
   docks() {

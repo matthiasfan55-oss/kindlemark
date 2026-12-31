@@ -41,3 +41,7 @@ Edited: `src/view.js` `weather()` follows the real weather; `src/ui.js` dial bad
 
 - `src/main.js`: `aim()` (press a goal and it shows you where to start), picture mode, save a picture
 - `src/ui.js`: `mini()` small map, `point()`/`pulsing()`, "Head for the next age" and "Clear queue" in Research, ‹ › to step through buildings of a kind
+
+## 5. Old Ground
+
+New files: `src/ext/digs.js`, `src/ext/digs.view.js` (mounds to dig out square by square, 24 finds in six sets, digging camp, museum).
