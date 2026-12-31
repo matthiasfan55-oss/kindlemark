@@ -4152,7 +4152,7 @@ var init_trials = __esm({
     ({ MAP: N3, T: T4, BUILDINGS: B2, TECHS: TECHS2, FOODS: FOODS2 } = data_exports);
     EMBERS = [0, 1, 1, 2];
     MEDAL = ["No medal", "Bronze", "Silver", "Gold"];
-    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street", "skies", "digs"];
+    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street", "skies", "digs", "cook"];
     GATHER = ["forager", "fishery", "farm", "woodcutter", "forester", "quarry", "claypit", "coppermine", "tinmine", "ironmine", "coalmine"];
     TWISTS = {
       winters: { say: "Three winters a year: spring, then winter, winter, winter." },
@@ -5891,6 +5891,209 @@ var MORE_EVENTS = [
   } }
 ];
 
+// ../kindlemark-site-full/src/ext/cook.js
+function ckKey(l) {
+  return [...l].sort().join("+");
+}
+function ckFind(l) {
+  const k = ckKey(l);
+  return Object.keys(CK).find((id) => ckKey(CK[id].of) === k);
+}
+function ckHas(g2) {
+  return g2.buildings.some((b) => b.type === "ck_house" && b.build <= 0 && b.staff > 0);
+}
+function ckGoods(g2) {
+  return CK_IN.filter((k) => GOODS[k] && !(GOODS[k].ext && g2.off[GOODS[k].ext]) && ((g2.made[k] || 0) >= 1 || g2.stock(k) >= 1));
+}
+function ckCost(g2, id, one) {
+  const n = one ? 3 : 2 + Math.ceil((g2.pop || 0) / 9), o = {};
+  for (const k of CK[id].of) o[k] = (o[k] || 0) + n;
+  return o;
+}
+// how fresh a dish is: the same supper again and again wears thin
+function ckKeen(st, id) {
+  return Math.max(0.4, 1 - 0.2 * (st.tired[id] || 0));
+}
+function ckServe(g2, st, id) {
+  const d = CK[id];
+  if (!d || !st.known[id]) return "Nobody knows that recipe.";
+  if (!ckHas(g2)) return "The cookhouse needs workers.";
+  if (st.now) return "The tables are still full. Wait for this meal to end.";
+  if (!g2.pay(ckCost(g2, id))) return "Not enough in store for the whole town.";
+  const k = ckKeen(st, id), fx = {};
+  for (const f in d.fx) fx[f] = Math.round(d.fx[f] * k * 100) / 100;
+  st.now = { id, left: 240, fx };
+  for (const q in st.tired) st.tired[q] = Math.max(0, st.tired[q] - 0.5);
+  st.tired[id] = (st.tired[id] || 0) + 1.5;
+  st.served++;
+  g2.computeMods();
+  g2.say(`${d.name} for everyone. ${d.said}`, "good");
+  return null;
+}
+function ckTry(g2, st) {
+  const l = st.pot;
+  if (l.length < 3) return "Put three things in the pot.";
+  if (!ckHas(g2)) return "The cookhouse needs workers.";
+  const c = {};
+  for (const k of l) c[k] = (c[k] || 0) + 3;
+  if (!g2.pay(c)) return "Not enough in store to try that.";
+  st.tries++;
+  const id = ckFind(l);
+  st.last = { of: [...l] };
+  if (id) {
+    st.last.id = id;
+    if (!st.known[id]) {
+      st.known[id] = 1;
+      g2.say(`New recipe: ${CK[id].name}.`, "great");
+      g2.learn(Math.max(8, g2.kpRate * 0.7));
+      // the first pot is on the house
+      if (!st.now) {
+        st.now = { id, left: 120, fx: CK[id].fx };
+        g2.computeMods();
+      }
+    } else g2.say(`That is ${CK[id].name}. You knew that one.`, "info");
+    st.pot = [];
+    return null;
+  }
+  // how close is it to something nobody has cooked yet?
+  let near = 0;
+  for (const q in CK) if (!st.known[q]) {
+    const left2 = [...CK[q].of];
+    let n = 0;
+    for (const k of l) {
+      const i = left2.indexOf(k);
+      if (i >= 0) {
+        left2.splice(i, 1);
+        n++;
+      }
+    }
+    near = Math.max(near, n);
+  }
+  st.last.near = near;
+  st.log = [{ of: [...l], near }, ...(st.log || []).filter((q) => ckKey(q.of) !== ckKey(l))].slice(0, 12);
+  g2.say(near >= 2 ? "Nearly something. Two of those belong together." : near ? "Edible. One of those is on to something." : "The dog would not touch it.", "info");
+  return null;
+}
+var CK, CK_IN, cook_default;
+var init_cook = __esm({
+  "../kindlemark-site-full/src/ext/cook.js"() {
+    init_data();
+    CK_IN = ["water", "berries", "fish", "wheat", "bread", "meat", "beer", "apples", "honey", "wood"];
+    const d = (name, look, of, fx, desc, said) => ({ name, look, of, fx, desc, said });
+    CK = {
+      porridge: d("Berry porridge", ["bowl", "plaster", "red"], ["wheat", "berries", "water"], { eat: -0.15 }, "People eat and drink 15% less", "It sticks to the ribs."),
+      loaf: d("Harvest loaf", ["loaf", "gold", "wood"], ["wheat", "wheat", "water"], { farm: 0.25 }, "Farms +25%", "Plaited, and slightly crooked."),
+      soup: d("Fish soup", ["bowl", "gold", "blue"], ["fish", "wheat", "water"], { fish: 0.3 }, "Fishing +30%", "Mind the bones."),
+      smoked: d("Smoked fish", ["fish", "autumn", "wood"], ["fish", "fish", "wood"], { trade: 0.15 }, "Trade prices 15% better", "The traders asked for seconds."),
+      jam: d("Hedge jam", ["jar", "red", "plaster"], ["berries", "berries", "wood"], { forage: 0.3 }, "Foragers +30%", "Everyone has red fingers."),
+      honeycake: d("Honey cake", ["cake", "gold", "red"], ["wheat", "honey", "berries"], { happy: 10 }, "Happiness +10", "There were crumbs on the ceiling."),
+      pie: d("Apple pie", ["pie", "gold", "red"], ["wheat", "apples", "honey"], { happy: 12 }, "Happiness +12", "Grandmother nodded once."),
+      stew: d("Dark stew", ["bowl", "wood", "autumn"], ["meat", "beer", "water"], { prod: 0.12 }, "All work +12%", "It has been going since Tuesday."),
+      pasty: d("Pie and a pint", ["pie", "autumn", "gold"], ["bread", "meat", "beer"], { prod: 0.15 }, "All work +15%", "Nobody spoke for ten minutes."),
+      trencher: d("Beer bread", ["loaf", "wood", "gold"], ["bread", "beer", "water"], { speed: 0.2 }, "Carriers 20% faster", "The carts have never moved so well."),
+      cider: d("Hot cider", ["mug", "autumn", "red"], ["apples", "apples", "water"], { immig: 0.5 }, "Settlers arrive 50% faster", "You can smell it from the road."),
+      mead: d("Mead", ["mug", "gold", "gold"], ["honey", "honey", "water"], { know: 0.2 }, "Knowledge +20%", "Some very good ideas. Some of them will be good tomorrow, too."),
+      toffee: d("Toffee apples", ["stick", "red", "gold"], ["apples", "honey", "wood"], { happy: 9 }, "Happiness +9", "Three teeth came out. All milk teeth."),
+      breakfast: d("Fisher’s breakfast", ["fish", "blue", "gold"], ["fish", "bread", "beer"], { fish: 0.5 }, "Fishing +50%", "The boats were out before the sun."),
+      broth: d("Winter broth", ["bowl", "autumn", "green"], ["meat", "wheat", "water"], { warm: -0.4 }, "Homes burn 40% less wood in winter", "You could feel it in your toes."),
+      roast: d("Sunday roast", ["roast", "autumn", "green"], ["meat", "apples", "beer"], { happy: 8, prod: 0.08 }, "Happiness +8, all work +8%", "It was not Sunday. Nobody minded."),
+      biscuit: d("Ship’s biscuit", ["loaf", "sand", "wood"], ["bread", "bread", "water"], { ship: 0.5 }, "Ships 50% faster", "It will still be good in spring. It was never good."),
+      tea: d("Scholar’s tea", ["mug", "red", "green"], ["berries", "honey", "water"], { know: 0.25 }, "Knowledge +25%", "The lamps burned late."),
+      feast: d("The long table", ["roast", "gold", "red"], ["meat", "fish", "apples"], { happy: 14, tax: 0.15 }, "Happiness +14, taxes +15%", "They pushed every table in town together."),
+      surprise: d("Honeyed herring in beer", ["fish", "gold", "pink"], ["fish", "honey", "beer"], { happy: -4, prod: 0.2 }, "Happiness −4, all work +20%", "Everybody went straight back to work.")
+    };
+    cook_default = {
+      id: "cook",
+      name: "The Big Pot",
+      blurb: "A cookhouse where three things go in a pot and something comes out. Twenty recipes to find and serve.",
+      content: {
+        buildings: {
+          ck_house: { name: "Cookhouse", cat: "town", w: 2, h: 2, cost: { wood: 30, stone: 24, clay: 8 }, time: 12, workers: 2, unique: true, aura: { r: 8, happy: 4 }, desc: "One very big pot. Try things together to find recipes, then serve a dish to the whole town for a while." }
+        },
+        techs: {
+          ck_cooking: { era: 1, name: "The big pot", cost: 140, req: ["clayage"], unlock: ["ck_house"], desc: "The Big Pot: find recipes and feed the whole town at once." }
+        },
+        goals: [
+          { id: "ck_one", text: "Find a recipe in the cookhouse", hint: "Start simple: something that grows, something sweet, something wet.", give: { berries: 20 }, test: (g2) => [Math.min(1, Object.keys(g2.x.cook.known).length), 1], when: (g2) => !!g2.done.ck_cooking },
+          { id: "ck_eight", text: "Know 8 recipes", give: { coins: 200 }, test: (g2) => [Object.keys(g2.x.cook.known).length, 8], when: (g2) => Object.keys(g2.x.cook.known).length >= 2 },
+          { id: "ck_all", text: "Fill the cookbook: all 20 recipes", give: { coins: 3e3 }, test: (g2) => [Object.keys(g2.x.cook.known).length, 20], when: (g2) => Object.keys(g2.x.cook.known).length >= 10 }
+        ]
+      },
+      init: () => ({ known: {}, pot: [], now: null, tired: {}, tries: 0, served: 0, last: null, log: [] }),
+      loaded(g2, st) {
+        if (st.now && !CK[st.now.id]) st.now = null;
+      },
+      mods(g2, st, add) {
+        if (st.now) add(st.now.fx);
+      },
+      second(g2, st) {
+        if (st.now && !g2.still && --st.now.left <= 0) {
+          st.now = null;
+          g2.computeMods();
+        }
+      },
+      explain(g2, st, b) {
+        if (b.type !== "ck_house") return null;
+        return !b.staff ? ["bad", "Nobody is minding the pot."] : st.now ? ["ok", `Serving ${CK[st.now.id].name.toLowerCase()}, ${st.now.left} s left.`] : ["ok", "The pot is clean and waiting."];
+      },
+      inspect: (ui, g2, st, b) => b.type === "ck_house" ? `<section>${ui.kit.btn("open", "cook", "Open the cookbook", "go wideb")}</section>` : "",
+      book: {
+        label: "Cook",
+        key: "5",
+        title: "The big pot",
+        show: (g2) => g2.buildings.some((b) => b.type === "ck_house"),
+        side: (ui, g2, st) => `<span class="mute">${Object.keys(st.known).length} of ${Object.keys(CK).length} recipes, ${st.served} meal${st.served === 1 ? "" : "s"} served</span>`,
+        html(ui, g2, st) {
+          const { btn: btn2, bar: bar2, span: span3 } = ui.kit, have2 = ckGoods(g2), slot = [0, 1, 2].map((i) => st.pot[i] ? `<button class="pot" data-a="x-cook" data-v="out:${i}" aria-label="Take out ${GOODS[st.pot[i]].name}">${ui.gi(st.pot[i])}</button>` : '<span class="pot"></span>').join("");
+          const L = st.last, note2 = !L ? "Pick three things. The same thing twice is allowed." : L.id ? `That made <b class="good">${CK[L.id].name}</b>.` : L.near >= 2 ? "Close! Two of those belong together in something." : L.near ? "One of those belongs in something, but not with the other two." : "None of that works together.";
+          const log = st.log?.length ? `<details style="margin-top:4px"><summary>What did not work (${st.log.length})</summary><div class="fx" style="margin-top:5px">${st.log.map((q) => `<span>${q.of.map((k) => ui.gi(k)).join(" ")}</span><span class="${q.near >= 2 ? "warn" : "mute"}">${q.near >= 2 ? "two belong" : q.near ? "one belongs" : "nothing"}</span>`).join("")}</div></details>` : "";
+          const cook = `<div class="card"><h3>Try something</h3><div class="row pots">${slot}${btn2("x-cook", "try", "Cook it", "go", st.pot.length === 3 ? "" : "disabled")}</div><p>${note2}</p><div class="allow big">${have2.map((k) => `<button data-a="x-cook" data-v="in:${k}" ${st.pot.length >= 3 ? "disabled" : ""}>${ui.gi(k)}<small>${GOODS[k].name}</small></button>`).join("")}</div><small class="mute">Each try uses 3 of everything in the pot.</small>${log}</div>`;
+          const n = st.now, now = `<div class="card"><h3>On the tables</h3>${n ? `<div class="row">${ckDish(n.id)}<div class="grow"><b>${CK[n.id].name}</b><br><span class="good">${CK[n.id].desc}</span></div></div>${bar2(n.left / 240, "m")}<span class="mute">${span3(n.left)} left</span>` : '<span class="mute">Nothing just now. Serve a dish from the cookbook below.</span>'}</div>`;
+          const book2 = Object.keys(CK).map((id) => {
+            const q = CK[id], cost = ckCost(g2, id), keen = ckKeen(st, id);
+            return st.known[id] ? `<div class="card"><div class="row">${ckDish(id)}<div class="grow"><b>${q.name}</b><br><span class="good">${q.desc}</span></div></div><span>${ui.cost(cost)}</span>${keen < 1 ? `<span class="warn">Had it lately: ${Math.round(keen * 100)}% as good</span>` : ""}${btn2("x-cook", `serve:${id}`, n ? "Wait for the tables" : "Serve it", "", n || !g2.canPay(cost) ? "disabled" : "")}</div>` : `<div class="card" style="opacity:.55"><div class="row">${ckDish("")}<div><b>Not found yet</b></div></div></div>`;
+          }).join("");
+          return `${ckHas(g2) ? "" : '<p class="bad" style="margin-bottom:9px">The cookhouse has no workers, so the fire is out.</p>'}<div class="two">${cook}${now}</div><h3 style="margin:18px 0 8px">Cookbook</h3><div class="cards">${book2}</div>`;
+        }
+      },
+      actions: {
+        in(app2, g2, st, k) {
+          if (st.pot.length < 3 && ckGoods(g2).includes(k)) st.pot.push(k);
+          return null;
+        },
+        out(app2, g2, st, i) {
+          st.pot.splice(+i, 1);
+          return null;
+        },
+        try(app2, g2, st) {
+          const n = Object.keys(st.known).length, r = ckTry(g2, st);
+          if (!r && Object.keys(st.known).length > n) play("goal");
+          return r;
+        },
+        serve: (app2, g2, st, id) => ckServe(g2, st, id)
+      },
+      demo(g2, st) {
+        g2.done.ck_cooking = 1;
+        g2.unlockCache = null;
+        const h = g2.buildings.find((b) => b.type === "hearth");
+        out: for (let r = 2; r < 14; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || g2.canPlace("ck_house", h.x + dx, h.y + dy)) continue;
+          const q = g2.place("ck_house", h.x + dx, h.y + dy, 0, true);
+          q.b.build = 0;
+          q.b.staff = 2;
+          break out;
+        }
+        g2.give({ apples: 60, honey: 60, wheat: 60, meat: 60, beer: 60, bread: 60, fish: 40 });
+        for (const id of Object.keys(CK).slice(0, 14)) st.known[id] = 1;
+        st.pot = ["meat", "apples"];
+        st.tired = { pie: 2 };
+        st.now = { id: "pie", left: 150, fx: CK.pie.fx };
+        g2.computeMods();
+      }
+    };
+  }
+});
+
 // ../kindlemark-site-full/src/ext/index.js
 var EXTS, MODKEYS, own;
 var init_ext = __esm({
@@ -5905,8 +6108,9 @@ var init_ext = __esm({
     init_street();
     init_skies();
     init_digs();
+    init_cook();
     init_trials();
-    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, skies_default, digs_default, trials_default];
+    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, skies_default, digs_default, cook_default, trials_default];
     MODKEYS = [];
     EVENTS.push(...MORE_EVENTS);
     own = (kind, id, e) => {
@@ -14806,8 +15010,63 @@ var digs_view_default = {
   }
 };
 
+// ../kindlemark-site-full/src/ext/cook.view.js
+init_cook();
+// a few shapes, each dish in its own colours. a to e the food dark to light, x y z the trimmings, p q r the plate
+var CK_LOOK = {
+  bowl: ["................", "....s...s.......", ".....s...s......", "....s...s.......", "................", "...eeyeeeeee....", "..eedyddzdddde..", ".rddddddddydddr.", ".qrddzddddddrrq.", ".qqrrrrrrrrrqqp.", "..qqqqqqqqqqpp..", "...qqqqqqqppp...", "....pqqqppp.....", ".....ppppp......"],
+  loaf: ["................", "................", ".....eeeeee.....", "...eedddddee....", "..eddzddzdddc...", ".edddzdddzdddc..", ".eddzddddzdddcc.", ".edddddddddddcc.", ".cddddddddddccb.", "..cccccccccccb..", "...bbbbbbbbbb...", ".rrrrrrrrrrrrrr.", "..qqqqqqqqqqqq..", "................"],
+  fish: ["................", "................", "......eee.......", "....eeddddee..e.", "...eddddddddeed.", "..ekdddzdzdddcd.", "..edddzdzddddcc.", "...cddddddddccc.", "....ccddddcc..c.", ".y....ccc....y..", ".yy.rrrrrrr.yy..", ".rrrrrrrrrrrrrr.", "..qqqqqqqqqqqq..", "................"],
+  jar: ["................", "....zzzzzzzz....", "....yyyyyyyy....", "...rrrrrrrrrr...", "....eddddddc....", "...eeddddddcc...", "...edddddddcc...", "...edzzzzzdcc...", "...edzyyyzdcc...", "...edzzzzzdcc...", "...edddddddcb...", "...ccddddcccb...", "....cccccbbb....", "................"],
+  cake: ["................", ".......y........", "......zyz.......", "....eeeeeeee....", "...eeeeeeeeee...", "...edeeedeeed...", "...ddddddddcc...", "...zzzzzzzzzz...", "...ddddddddcc...", "...ddddddddcc...", "...cccccccccb...", ".rrrrrrrrrrrrrr.", "..qqqqqqqqqqqq..", "................"],
+  pie: ["................", "................", ".....s...s......", "......s...s.....", "....eeeeeeee....", "..eedzdzdzddee..", ".edzdddzdddzdde.", ".eddzdzdzdzddde.", ".cedddddddddecb.", "..cccccccccccb..", "...qrrrrrrrrq...", "...pqqqqqqqqp...", "....pppppppp....", "................"],
+  mug: ["................", ".....s...s......", "......s...s.....", "................", "...zzzzzzzz.....", "..zzyzzzyzzz....", "...eddddddcrrr..", "...eddddddc..r..", "...eddddddc..r..", "...eddddddc..r..", "...eddddddcrrq..", "...eddddddb.....", "...ccccccbb.....", "................"],
+  stick: ["................", "..r........r....", "..r........r....", ".eee......eee...", "eeddd....eeddd..", "ezddcc...ezddcc.", "edddcc...edddcc.", "yddccc...yddccc.", ".yyyy.....yyyy..", "..y........y....", "................", ".rrrrrrrrrrrrrr.", "..qqqqqqqqqqqq..", "................"],
+  roast: ["................", "............rr..", "......eeee.rrr..", "....eeddddeqr...", "...eddddddddq...", "..edddddddddc...", "..eddddddddcc...", "..cdddddddccb...", ".yyccdddcccbyy..", ".yzyycccbbyyzy..", "..yyyyyyyyyyy...", ".rrrrrrrrrrrrrr.", "..qqqqqqqqqqqq..", "................"]
+};
+var ckUrls = {};
+function ckDish(id) {
+  if (!ckUrls[id]) {
+    const p = new Px(18, 16), q = CK[id]?.look || ["bowl", "slate", "slate"], a = C[q[1]], z2 = C[q[2]];
+    p.stamp(1, 1, CK_LOOK[q[0]], { a: a[0], b: a[1], c: a[2], d: a[3], e: a[4], x: z2[2], y: z2[3], z: z2[4], p: C.stone[2], q: C.stone[4], r: C.plaster[5], s: id ? C.plaster[3] : 0, k: C.coal[0] });
+    p.outline();
+    const o = Object.assign(document.createElement("canvas"), { width: 108, height: 96 }), x = o.getContext("2d");
+    x.imageSmoothingEnabled = false;
+    x.drawImage(p.canvas(), 0, 0, 108, 96);
+    ckUrls[id] = o.toDataURL();
+  }
+  return `<img src="${ckUrls[id]}" alt="" style="width:54px;height:48px;flex:none">`;
+}
+var cook_view_default = {
+  sprites: {
+    ck_house: { up: 44, frames: 4, fps: 5, draw(p, f) {
+      const b = 44 + 64;
+      p.patch(40, b - 13, 37, 13, C.soil, 3).floor();
+      p.wall("stone", 6, b - 48, 40, 34).wall("plaster", 6, b - 48, 40, 18);
+      p.chimney(10, b - 92, 9, 26, C.stone);
+      p.roof(1, b - 80, 50, 34, C.autumn, "tile", 6).eave(6, b - 46, 40, 3);
+      p.window(12, b - 40, 9, 9, { shutters: C.green, flowers: 1 });
+      p.door(30, b - 32, 10, 18, C.wood);
+      p.sign(43, b - 44, (q, x, y) => q.stamp(x, y, ["..s.s....", "ddddddd..", ".ddddd...", "..ddd...."], { s: C.plaster[5], d: C.metal[2] }));
+      // the pot itself, on an open fire
+      p.logs(52, b - 1, 2).logs(62, b - 1, 2);
+      p.flame(57, b - 4, 0.8, f).flame(66, b - 4, 0.9, f + 1).flame(62, b - 4, 0.6, f + 2);
+      p.v_(49, b - 42, 40, C.metal[2]).v_(75, b - 42, 40, C.metal[1]).h_(49, b - 42, 27, C.metal[3]).v_(62, b - 41, 8, C.metal[2]);
+      for (let j = 0; j < 20; j++) {
+        const h = Math.round(12 * Math.sin(0.55 + j / 20 * 2.1));
+        p.h_(62 - h, b - 32 + j, h * 2, C.coal[2]).h_(62 - h, b - 32 + j, Math.round(h * 0.7), C.coal[4]);
+      }
+      p.oval(62, b - 32, 12, 4, C.coal[1]).oval(62, b - 32, 10, 3, C.autumn[3]).set(57 + f, b - 33, C.autumn[5]).set(66 - f, b - 32, C.autumn[5]).set(62, b - 34 + (f & 1), C.gold[5]);
+      p.smoke.push([62, b - 40]);
+      worker(p, 47, b - 6, C.plaster, C.snow, f & 1 ? 1 : 0, "");
+      p.line(52, b - 14, 58, b - 36, C.wood[4]);
+      p.barrel(3, b - 2).sack(11, b - 1).stamp(20, b - 8, [".r.g..", "rrgggr", "wwwwww", "wlwlwl", ".wwww."], { r: C.red[3], g: C.green[3], w: C.wood[4], l: C.wood[2] });
+    } }
+  }
+};
+
 // ../kindlemark-site-full/src/ext/index.view.js
-var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, skies: skies_view_default, digs: digs_view_default, trials: trials_view_default };
+var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, skies: skies_view_default, digs: digs_view_default, cook: cook_view_default, trials: trials_view_default };
 
 // ../kindlemark-site-full/src/view.js
 var { MAP: N8, T: T6, BUILDINGS: BUILDINGS4, TICK: TICK4 } = data_exports;
@@ -16397,7 +16656,7 @@ var UI = class {
   }
   m_news() {
     const t2 = this.app.touch, it = (pic, h, p) => `<div class="slot">${pic}<div class="grow"><b>${h}</b><br><span class="mute">${p}</span></div></div>`, pb = (k) => this.bi(k).replace('alt=""', 'alt="" class="ti big"');
-    return this.book("What is new", `<div class="menu">${it(pb("fk_common"), "Townsfolk", "Families with wishes and stories. Look for speech bubbles over homes.")}${it(pb("sk_vane"), "Skies", "Storms to get ready for, fires to put out, stars to catch.")}${it(pb("dg_museum"), "Old Ground", "Dig up 24 old things and put them in a museum.")}${it(pb("st_fountain"), "Street life", "Twelve decorations, in their own Decor tab.")}${it(pb("storehouse"), "Plans", `Place something you cannot afford yet, and it starts when the materials are in.`)}${it(pb("tent"), "Easier to run", `${t2 ? "Tap" : "Click"} a goal to be shown where to start. Use Area to move or upgrade a whole block. ${t2 ? "Tap" : "Click"} any row in Goods to see what makes it.`)}</div><p class="mute" style="margin-top:10px">Your city is as you left it. New things to study are in Research.</p><p style="margin-top:12px">${btn("close-book", "", "Back to the city", "go")}</p>`, { sm: 1 });
+    return this.book("What is new", `<div class="menu">${it(pb("fk_common"), "Townsfolk", "Families with wishes and stories. Look for speech bubbles over homes.")}${it(pb("sk_vane"), "Skies", "Storms to get ready for, fires to put out, stars to catch.")}${it(pb("dg_museum"), "Old Ground", "Dig up 24 old things and put them in a museum.")}${it(pb("ck_house"), "The Big Pot", "Put three things in a pot. Twenty recipes to find.")}${it(pb("st_fountain"), "Street life", "Twelve decorations, in their own Decor tab.")}${it(pb("storehouse"), "Plans", `Place something you cannot afford yet, and it starts when the materials are in.`)}${it(pb("tent"), "Easier to run", `${t2 ? "Tap" : "Click"} a goal to be shown where to start. Use Area to move or upgrade a whole block. ${t2 ? "Tap" : "Click"} any row in Goods to see what makes it.`)}</div><p class="mute" style="margin-top:10px">Your city is as you left it. New things to study are in Research.</p><p style="margin-top:12px">${btn("close-book", "", "Back to the city", "go")}</p>`, { sm: 1 });
   }
   m_guide() {
     const t2 = this.app.touch, tap = t2 ? "Tap" : "Click", sec = (h, l) => `<div class="card"><h3>${h}</h3>${l.map((x) => `<span>${x}</span>`).join("")}</div>`;
@@ -16854,6 +17113,8 @@ var DEEDS = [
   ["set", "Four of a kind", "Complete a set of old finds", (g2) => g2.x.digs && Object.keys(DG_SETS).some((k) => dgWhole(g2.x.digs, k))],
   ["museum", "Nothing left in the ground", "Find all 24 old things", (g2) => g2.x.digs && Object.keys(g2.x.digs.found).length >= 24],
   ["pretty", "Worth the detour", "12 homes on pretty streets", (g2) => dN(g2, (b) => b.st_ >= 4) >= 12],
+  ["cook", "Seconds, please", "Know 10 recipes", (g2) => g2.x.cook && Object.keys(g2.x.cook.known).length >= 10],
+  ["cookall", "The whole cookbook", "Find all 20 recipes", (g2) => g2.x.cook && Object.keys(g2.x.cook.known).length >= 20],
   ["deep", "The bottom", "Dig the Deep 30 layers down", (g2) => g2.x.deep?.depth >= 30],
   ["works", "Built to last", "Finish 4 great works", (g2) => dN(g2, (b) => b.type.startsWith("gw_") && (b.stage || 0) >= BUILDINGS[b.type].stages.length) >= 4],
   ["gold", "Against the clock", "Win a gold medal in a trial", (g2) => Object.values(record().m).includes(3)],

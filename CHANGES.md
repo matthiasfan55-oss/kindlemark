@@ -62,3 +62,7 @@ New files: `src/critters.js` (cats, butterflies, birds), `src/events.js` (twelve
 
 - `src/sim.js`: `seek()` and `stock()` skip empty stores first (same results, less work); catching up after a long absence takes well under half the time
 - `src/ui.js`: `m_news` (once, for cities that were here before) and `m_guide`
+
+## 10. The Big Pot
+
+New files: `src/ext/cook.js`, `src/ext/cook.view.js` (cookhouse, twenty recipes to find, meals for the whole town).

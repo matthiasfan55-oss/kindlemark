@@ -171,3 +171,5 @@ button.dg{background:#7d5530;box-shadow:inset 3px 3px 0 #a47742,inset -3px -3px 
 #hand .go2{flex-wrap:wrap}#hand .seg button{min-height:40px}body:not(.touch) #hand .go2 button{min-height:36px;font-size:14px}body:not(.touch) #hand .seg button{min-height:32px}
 body.busy:not(.touch) #hand{bottom:168px}
 @media(max-width:900px){.touch:not(.phone) #bar .tabs button{padding:7px 6px;font-size:12.5px}}
+
+.pots{gap:7px}.pot{width:52px;height:52px;padding:0;display:grid;place-items:center;border-radius:9px;background:var(--ink);border:2px dashed var(--line);flex:none}button.pot{border-style:solid;background:var(--lake)}.pot img.i{width:32px;height:32px}.allow.big button{display:grid;justify-items:center;gap:1px;min-width:62px;padding:5px}.allow.big img.i{width:30px;height:30px}.allow.big small{font-size:11px;color:var(--mute)}
