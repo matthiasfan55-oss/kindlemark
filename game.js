@@ -516,12 +516,12 @@ var init_data = __esm({
     };
     KEEPERS = {
       bram: { name: "Bram Oakhand", job: "Woodward", what: "Woodcutters, foresters and sawmills", likes: ["woodcutter", "forester", "sawmill", "papermill"] },
-      ilse: { name: "Ilse Fenn", job: "Grower", what: "Farms, foragers and pastures", likes: ["farm", "forager", "pasture"] },
+      ilse: { name: "Ilse Fenn", job: "Grower", what: "Farms, foragers, pastures, orchards and hives", likes: ["farm", "forager", "pasture", "fk_orchard", "fk_hives"] },
       tavi: { name: "Tavi of the Reeds", job: "Fisher", what: "Docks, wells and harbours", likes: ["fishery", "waterpost", "well", "harbour"] },
       oda: { name: "Oda Kiln", job: "Firekeeper", what: "Potters, brickworks, glass and star forges", likes: ["potter", "brickworks", "glassworks", "charcoal", "starforge"] },
       marek: { name: "Marek Stonelung", job: "Delver", what: "Quarries, pits and mines", likes: ["quarry", "claypit", "coppermine", "tinmine", "ironmine", "coalmine"] },
       suri: { name: "Suri Quill", job: "Scholar", what: "Every place of learning", likes: ["storycircle", "school", "library", "university", "lab", "starhall"] },
-      hob: { name: "Hob the Loaf", job: "Cook", what: "Bakeries and breweries", likes: ["bakery", "brewery"] },
+      hob: { name: "Hob the Loaf", job: "Cook", what: "Bakeries, breweries and the common house", likes: ["bakery", "brewery", "fk_common"] },
       petra: { name: "Petra Hammerfall", job: "Smith", what: "Smelters, smiths and mills", likes: ["smelter", "bronzesmith", "ironworks", "ironsmith", "steelmill", "toolmaker", "toolworks"] },
       nell: { name: "Nell Threadneedle", job: "Weaver", what: "Weavers and wireworks", likes: ["weaver", "wireworks", "engineworks"] },
       zeph: { name: "Zeph", job: "Stranger from the Quiet Room", what: "Anything at all", likes: "*" }
@@ -4128,7 +4128,7 @@ var init_trials = __esm({
     ({ MAP: N3, T: T4, BUILDINGS: B2, TECHS: TECHS2, FOODS: FOODS2 } = data_exports);
     EMBERS = [0, 1, 1, 2];
     MEDAL = ["No medal", "Bronze", "Silver", "Gold"];
-    OTHERS = ["rails", "deep", "neighbours", "wild", "works"];
+    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk"];
     GATHER = ["forager", "fishery", "farm", "woodcutter", "forester", "quarry", "claypit", "coppermine", "tinmine", "ironmine", "coalmine"];
     TWISTS = {
       winters: { say: "Three winters a year: spring, then winter, winter, winter." },
@@ -4577,6 +4577,484 @@ ${blocked ? '<p class="bad" style="margin-top:10px">All three city slots are in 
   }
 });
 
+// ../kindlemark-site-full/src/ext/folk.js
+function fkHomes(g2) {
+  return g2.buildings.filter((b) => BUILDINGS[b.type].house && b.build <= 0 && b.n > 0);
+}
+function fkNear(g2, b, types, r) {
+  const [cx, cy] = g2.center(b);
+  return g2.buildings.some((o) => o !== b && o.build <= 0 && types.includes(o.type) && Math.hypot(g2.center(o)[0] - cx, g2.center(o)[1] - cy) <= r);
+}
+function fkPath(g2, b) {
+  for (let y = b.y - 1; y <= b.y + b.h; y++) for (let x = b.x - 1; x <= b.x + b.w; x++) if (g2.road[y * MAP + x]) return true;
+  return false;
+}
+function fkQuiet(g2, b) {
+  const [cx, cy] = g2.center(b);
+  return !g2.buildings.some((o) => BUILDINGS[o.type].noise && o.build <= 0 && Math.hypot(g2.center(o)[0] - cx, g2.center(o)[1] - cy) < 5);
+}
+// what a wish asks for, in words
+function fkAsk(w) {
+  if (w.good) return `Bring ${w.n} ${GOODS[w.good].name.toLowerCase()}`;
+  if (w.near) return `Have a ${BUILDINGS[w.near[0]].name.toLowerCase()} within ${w.r} tiles of the home`;
+  if (w.path) return "Lay a path that touches the home";
+  if (w.happy) return `Bring the home to ${w.happy}% happiness`;
+  if (w.quiet) return "Keep noisy workshops five tiles from the home";
+  if (w.kinds) return `Keep ${w.kinds} kinds of food in the home`;
+  if (w.tier) return `Rebuild the home as a ${["", "cottage", "townhouse", "glasshouse flat"][w.tier]} or better`;
+  return "";
+}
+// [now, needed]
+function fkAt(g2, w) {
+  const b = g2.byId.get(w.home);
+  if (!b) return [0, 1];
+  if (w.good) return [g2.stock(w.good), w.n];
+  if (w.near) return [fkNear(g2, b, w.near, w.r) ? 1 : 0, 1];
+  if (w.path) return [fkPath(g2, b) ? 1 : 0, 1];
+  if (w.happy) return [Math.round(b.hap), w.happy];
+  if (w.quiet) return [fkQuiet(g2, b) ? 1 : 0, 1];
+  if (w.kinds) return [b.kinds || 0, w.kinds];
+  if (w.tier) return [Math.min(w.tier, FK_TIER[b.type] || 0), w.tier];
+  return [0, 1];
+}
+function fkReady(g2, w) {
+  const [a, n] = fkAt(g2, w);
+  return a >= n;
+}
+// can the city do this at all yet?
+function fkCan(g2, c) {
+  if ((c.era || 0) > g2.era) return false;
+  if (c.good) return (g2.made[c.good] || 0) >= 1 || g2.stock(c.good) >= 1;
+  if (c.near) return c.near.some((t2) => g2.unlocked(t2));
+  if (c.path) return g2.roadLevel() > 0;
+  if (c.tier) return g2.unlocked(["", "cottage", "townhouse", "apartment"][c.tier]);
+  return true;
+}
+function fkRoom(g2) {
+  return 2 + (g2.buildings.some((b) => b.type === "fk_common" && b.build <= 0) ? 1 : 0);
+}
+function fkFamHome(g2, st, id) {
+  const f = st.fam[id];
+  let b = f && g2.byId.get(f.home);
+  if (b && BUILDINGS[b.type].house) return b;
+  const used = new Set(Object.values(st.fam).map((q) => q.home));
+  const free = fkHomes(g2).filter((q) => !used.has(q.id));
+  if (!free.length) return null;
+  b = free[g2.rand() * free.length | 0];
+  (st.fam[id] ||= { ch: 0 }).home = b.id;
+  return b;
+}
+function fkSpawn(g2, st) {
+  const busy2 = new Set(st.open.map((w2) => w2.home)), scale = 1 + Math.min(9, (g2.pop || 0) / 40);
+  const stories = Object.keys(FK_FAMILIES).filter((id) => {
+    const ch = st.fam[id]?.ch || 0, c = FK_FAMILIES[id].story[ch];
+    return c && !st.open.some((w2) => w2.fam === id) && g2.time >= (st.fam[id]?.rest || 0) && fkCan(g2, c);
+  });
+  let w = null;
+  if (stories.length && (g2.rand() < 0.65 || !st.count)) {
+    // families already met come first, so stories move along
+    const known = stories.filter((id2) => st.fam[id2]?.ch), id = known.length && g2.rand() < 0.6 ? known[g2.rand() * known.length | 0] : stories[g2.rand() * stories.length | 0];
+    const b = fkFamHome(g2, st, id);
+    if (b && !busy2.has(b.id)) {
+      const { text, thanks, era, ...c } = FK_FAMILIES[id].story[st.fam[id].ch];
+      w = { fam: id, ch: st.fam[id].ch, home: b.id, ...structuredClone(c) };
+    }
+  }
+  if (!w) {
+    const homes = fkHomes(g2).filter((b2) => !busy2.has(b2.id) && !Object.values(st.fam).some((f) => f.home === b2.id));
+    const pool = FK_SMALL.map((q, i) => [q, i]).filter(([q]) => fkCan(g2, q) && !st.open.some((o) => o.good && o.good === q.good));
+    if (!homes.length || !pool.length) return false;
+    const b = homes[g2.rand() * homes.length | 0], [q, i] = pool[g2.rand() * pool.length | 0];
+    if (q.path && fkPath(g2, b)) return false;
+    w = { small: i, who: FK_NAMES[g2.rand() * FK_NAMES.length | 0], home: b.id, good: q.good, path: q.path };
+    if (q.good) w.n = Math.max(1, Math.round(q.n * scale));
+  }
+  w.id = ++st.seq;
+  w.until = g2.time + (w.fam ? 900 : 480);
+  st.open.push(w);
+  st.count++;
+  if (!g2.quiet) g2.say(`${fkWho(w)} has a wish.`, "info", w.home);
+  g2.emit("wish", w);
+  return true;
+}
+function fkPay(g2, w) {
+  const e = g2.era + 1;
+  return w.fam ? Math.round(14 * Math.pow(e, 1.6)) : Math.round(5 * Math.pow(e, 1.4) + (w.good ? w.n * GOODS[w.good].price * 1.2 : 0));
+}
+function fkGrant(g2, st, id) {
+  const w = st.open.find((q) => q.id === +id);
+  if (!w) return "That wish has passed.";
+  if (!fkReady(g2, w)) return w.good ? "Not enough in store yet." : "Not done yet.";
+  if (w.good && !g2.pay({ [w.good]: w.n })) return "Not enough in store yet.";
+  const coins = fkPay(g2, w), fav = w.fam ? 2 : 1;
+  g2.coins += coins;
+  st.favours = Math.min(FK_MOST, st.favours + fav);
+  st.granted++;
+  st.open.splice(st.open.indexOf(w), 1);
+  const b = g2.byId.get(w.home);
+  if (b) b.hap = Math.min(100, b.hap + 12);
+  if (w.fam) {
+    const F = FK_FAMILIES[w.fam], f = st.fam[w.fam];
+    f.ch = w.ch + 1;
+    f.rest = g2.time + 240;
+    if (f.ch >= F.story.length) {
+      g2.say(`${F.name}: story complete. They give the city ${F.gift.name}. ${F.gift.desc}.`, "great", w.home);
+      g2.computeMods();
+    } else g2.say(`${F.story[w.ch].thanks} +${coins} coins, +${fav} favours.`, "good", w.home);
+  } else g2.say(`${w.who} is grateful. +${coins} coins, +1 favour.`, "good", w.home);
+  g2.emit("granted", w);
+  return null;
+}
+function fkCall(g2, st, id) {
+  const f = FK_FAVOURS[id];
+  if (!f) return "No such favour.";
+  const wait = (st.cool[id] || 0) - g2.time;
+  if (wait > 0) return `They need a rest: ${Math.ceil(wait)} s.`;
+  if (st.favours < f.cost) return `That takes ${f.cost} favours. You have ${st.favours}.`;
+  const err = f.do(g2);
+  if (err) return err;
+  st.favours -= f.cost;
+  st.cool[id] = g2.time + 240;
+  st.called++;
+  g2.say(f.said, "good");
+  return null;
+}
+function fkTopUp(g2, good) {
+  let n = 0;
+  for (const b of fkHomes(g2)) {
+    const k = good === "water" ? "water" : FOODS.reduce((a, f) => (b.s[f] || 0) > (b.s[a] || 0) ? f : a, "berries");
+    b.s[k] = Math.max(b.s[k] || 0, g2.cap(b, k));
+    b.sat[good] = 1;
+    n++;
+  }
+  return n ? null : "Nobody lives here yet.";
+}
+function fkWho(w) {
+  return w.fam ? FK_FAMILIES[w.fam].name : w.who;
+}
+function fkCard(ui, g2, st, w, inside) {
+  const { esc: esc2, btn: btn2, bar: bar2, num: num3, span: span3 } = ui.kit, [a, n] = fkAt(g2, w), ok = a >= n, F = w.fam && FK_FAMILIES[w.fam], b = g2.byId.get(w.home);
+  const text = F ? F.story[w.ch].text : FK_SMALL[w.small].text;
+  return `<div class="${inside ? "wish" : "card wish"}"><div class="row">${fkFace(w.fam || w.who)}<div class="grow"><b>${esc2(fkWho(w))}</b><br><span class="mute">${F ? `Chapter ${w.ch + 1} of ${F.story.length}` : "A small favour"}</span></div></div><p>${esc2(text)}</p><p><b>${w.good ? `${ui.gi(w.good)} ` : ""}${fkAsk(w)}</b>${n > 1 ? ` <span class="${ok ? "good" : "mute"}">${num3(Math.min(a, 9999))} of ${n}</span>` : ""}</p>${n > 1 ? bar2(a / n, "m") : ""}<div class="row">${btn2("x-folk", `grant:${w.id}`, w.good ? "Give it" : ok ? "Tell them it is done" : "Not done yet", "go grow", ok ? "" : "disabled")}${inside || !b ? "" : btn2("x-folk", `show:${w.home}`, "Show home")}</div><small class="mute">${ui.coin()} ${num3(fkPay(g2, w))} and ${w.fam ? 2 : 1} favour${w.fam ? "s" : ""}. ${span3(w.until - g2.time)} left${F ? ", then they ask again later" : ""}.</small></div>`;
+}
+var FK_TIER, FK_MOST, FK_NAMES, FK_FAMILIES, FK_SMALL, FK_FAVOURS, folk_default;
+var init_folk = __esm({
+  "../kindlemark-site-full/src/ext/folk.js"() {
+    init_data();
+    FK_TIER = { cottage: 1, townhouse: 2, apartment: 3, dome: 4 };
+    FK_MOST = 20;
+    FK_NAMES = ["Anwen", "Bartle", "Cosmo", "Dilly", "Edda", "Fitch", "Greta", "Harl", "Isolde", "Jory", "Kit", "Lark", "Merrin", "Nob", "Oriel", "Piers"];
+    FK_FAMILIES = {
+      ashby: {
+        name: "Mina Ashby",
+        about: "Hums while she works, and is about to be married.",
+        story: [
+          { good: "berries", n: 15, text: "He said yes! There has to be a supper, and all I own is a spoon.", thanks: "Mina sang all through supper." },
+          { path: 1, text: "His family walk over from the far shore. I would like them to arrive with dry feet.", thanks: "The guests arrived with clean shoes." },
+          { good: "pottery", n: 8, era: 1, text: "Eight bowls that match. Well, eight bowls that nearly match.", thanks: "Every bowl was used twice." },
+          { near: ["garden"], r: 6, era: 2, text: "We want to say our vows somewhere green, close to home.", thanks: "The whole street came." }
+        ],
+        gift: { name: "the wedding bell", desc: "Happiness +3", fx: { happy: 3 } }
+      },
+      pell: {
+        name: "Old Pell",
+        about: "Remembers the first winter, and will tell you about it.",
+        story: [
+          { good: "wood", n: 25, text: "My bones say snow. My bones are never wrong. A good pile of wood, please.", thanks: "Pell sat by his fire and was right about the snow." },
+          { kinds: 2, text: "Berries, berries, berries. A man wants something else on his plate before he dies.", thanks: "Pell had seconds, and then thirds." },
+          { quiet: 1, era: 1, text: "I am trying to remember a song, and somebody nearby keeps hammering.", thanks: "He remembered the song. It has forty verses." },
+          { good: "paper", n: 10, era: 2, text: "Somebody ought to write it all down while I still have it straight.", thanks: "Ten pages, both sides." }
+        ],
+        gift: { name: "Pell’s diary", desc: "Knowledge +10%", fx: { know: 0.1 } }
+      },
+      thistle: {
+        name: "The Thistle twins",
+        about: "Rue and Wren, aged nine. They have a plan.",
+        story: [
+          { good: "wood", n: 12, text: "We need wood for a raft. It is not a secret raft. Do not ask about the raft.", thanks: "The raft floated for nearly a minute." },
+          { good: "planks", n: 10, era: 1, text: "Round wood rolls. We have learned this. Flat wood now, please.", thanks: "The second raft reached the other bank." },
+          { near: ["school"], r: 12, era: 2, text: "Is it true a school has maps in it? We would go to a school, if it was close.", thanks: "They were first through the door." },
+          { good: "paper", n: 12, era: 2, text: "Boats are finished. Everybody has boats. We are going up.", thanks: "The kite was seen from every roof in town." }
+        ],
+        gift: { name: "the red kite", desc: "Settlers arrive 15% faster", fx: { immig: 0.15 } }
+      },
+      corrin: {
+        name: "Corrin Dray",
+        about: "A carter with one good knee and strong views on ruts.",
+        story: [
+          { path: 1, text: "Every load I bring home, I carry the last stretch through mud.", thanks: "Corrin walked the new path twice, just to hear it." },
+          { good: "stonetools", n: 3, text: "Axle has gone. I can cut another if someone lends me a decent edge.", thanks: "The new axle does not even squeak." },
+          { good: "planks", n: 14, era: 1, text: "This cart was my mother’s. It wants a new bed before the bottom falls out.", thanks: "Same cart, new boards, same dent." },
+          { good: "bronze", n: 5, era: 2, text: "Bronze on the wheel rims and she will outlast the both of us.", thanks: "You can hear Corrin coming now. He likes that." }
+        ],
+        gift: { name: "the mended cart", desc: "Carriers 8% faster", fx: { speed: 0.08 } }
+      },
+      vane: {
+        name: "Sister Vane",
+        about: "Sits up with the sick and never says she is tired.",
+        story: [
+          { good: "water", n: 25, text: "Clean water, more than I can carry. There is a fever two doors down.", thanks: "The fever broke in the night." },
+          { good: "pottery", n: 8, era: 1, text: "Jars with lids. What is in them works better if I can find it.", thanks: "Every jar has a label now." },
+          { good: "clothes", n: 6, era: 2, text: "Good clean cloth. I have been tearing up my own sheets.", thanks: "Vane has sheets again." },
+          { near: ["bathhouse"], r: 9, era: 3, text: "Half of what I treat would wash off. Warm water nearby, and I might get to sit down.", thanks: "She sat down. She fell asleep at once." }
+        ],
+        gift: { name: "Vane’s satchel", desc: "People eat and drink 5% less", fx: { eat: -0.05 } }
+      },
+      lodd: {
+        name: "Lodd Barm",
+        about: "Has burned a hundred loaves on the way to a good one.",
+        story: [
+          { good: "berries", n: 18, text: "I will start with tarts. Nobody is afraid of a tart.", thanks: "The tarts were good. The crust was brave." },
+          { good: "wheat", n: 24, era: 1, text: "Wheat. I will grind it myself. I have a rock.", thanks: "Lodd ground it all. The rock is now smaller." },
+          { near: ["bakery"], r: 8, era: 1, text: "If I lived nearer a real oven I could be there before the sun is.", thanks: "The bakery has a new apprentice, and it is always him first." },
+          { good: "bread", n: 40, era: 1, text: "Forty loaves for the street, and I want to be the one who hands them out.", thanks: "Not one loaf was burned." }
+        ],
+        gift: { name: "Lodd’s starter", desc: "Farms +10%", fx: { farm: 0.1 } }
+      },
+      bexley: {
+        name: "Dame Bexley",
+        about: "Newly arrived. Not yet sure about any of this.",
+        story: [
+          { happy: 62, text: "One hears it is pleasant here. One has yet to see it.", thanks: "“Adequate,” she said, and unpacked a second trunk." },
+          { tier: 1, era: 1, text: "It is a tent. I have been very patient about the tent.", thanks: "She has hung curtains." },
+          { near: ["garden"], r: 6, era: 2, text: "There is nothing to look at from the window. I now have a window, and nothing to look at.", thanks: "She was seen talking to the roses." },
+          { tier: 2, era: 3, text: "Stairs. I should like to come down some stairs.", thanks: "She came down them four times on the first day." }
+        ],
+        gift: { name: "Bexley’s ledger", desc: "Taxes +10%", fx: { tax: 0.1 } }
+      },
+      marrow: {
+        name: "Tam Marrow",
+        about: "Walks the edge of town at night so nobody else has to.",
+        story: [
+          { good: "stone", n: 18, text: "A ring of stone for the watch fire, so it keeps in the wind.", thanks: "The watch fire burned till morning." },
+          { good: "clothes", n: 4, era: 2, text: "It is colder out there than anybody thinks. A coat, if one is going.", thanks: "The coat is too big. He says that is where the bread goes." },
+          { good: "coal", n: 12, era: 2, text: "Coal burns low and long. Better for a lamp than wood.", thanks: "There is a light at the edge of town now." },
+          { good: "glass", n: 6, era: 4, text: "Glass for the lamp, and the wind can do what it likes.", thanks: "It has not gone out since." }
+        ],
+        gift: { name: "Marrow’s lamp", desc: "Homes burn 15% less wood in winter", fx: { warm: -0.15 } }
+      }
+    };
+    FK_SMALL = [
+      { good: "berries", n: 6, text: "My sister is visiting and she eats for three." },
+      { good: "wood", n: 8, text: "The door has come off. I would rather not say how." },
+      { good: "water", n: 10, text: "Washing day, and the jar is dry." },
+      { good: "fish", n: 5, text: "The cat has had kittens. All of them are hungry." },
+      { good: "stone", n: 5, text: "I am building a wall. A small wall. It is for sitting on." },
+      { good: "bread", n: 6, text: "It is my turn to feed the crew tomorrow, and I forgot." },
+      { good: "pottery", n: 2, text: "There was a goat in the kitchen. There are no bowls now." },
+      { good: "clothes", n: 2, text: "He has grown again. Nothing reaches his ankles." },
+      { good: "beer", n: 4, text: "We finished the roof! The people who helped are thirsty." },
+      { good: "apples", n: 6, text: "Grandmother’s pie needs exactly this many apples. She counts." },
+      { good: "honey", n: 3, text: "A spoonful for a sore throat, and some for everyone who will ask for one too." },
+      { good: "paper", n: 3, text: "I have written a poem. I would like to write a shorter one." },
+      { good: "planks", n: 4, text: "The baby walks now. We need a gate." },
+      { path: 1, text: "It rained, and I lost a boot between here and the well." }
+    ];
+    FK_FAVOURS = {
+      raise: { name: "Barn raising", cost: 2, desc: "Everything being built is finished at once", said: "Everyone lent a hand. The building work is done.", do: (g2) => {
+        const l = g2.buildings.filter((b) => b.build > 0);
+        if (!l.length) return "Nothing is being built right now.";
+        for (const b of l) b.build = 0.01;
+        return null;
+      } },
+      chain: { name: "Bucket chain", cost: 2, desc: "Fills the water jars in every home", said: "Buckets went from hand to hand. Every jar is full.", do: (g2) => fkTopUp(g2, "water") },
+      pot: { name: "One big pot", cost: 3, desc: "Fills the larder in every home", said: "One pot, the whole street. Every larder is full.", do: (g2) => fkTopUp(g2, "food") },
+      hands: { name: "All hands", cost: 4, desc: "All work +30% for 2 minutes", said: "Sleeves are rolled up all over town.", do: (g2) => {
+        g2.buff("All hands", { prod: 0.3 }, 120);
+        return null;
+      } },
+      evening: { name: "A long evening", cost: 3, desc: "Two minutes of knowledge, all at once", said: "People stayed up late and talked it through.", do: (g2) => {
+        g2.learn(Math.max(20, g2.kpRate * 2));
+        return null;
+      } }
+    };
+    folk_default = {
+      id: "folk",
+      name: "Townsfolk",
+      blurb: "Families with wishes and stories of their own, favours to call in, and orchards, bees and a common house.",
+      content: {
+        foods: ["apples"],
+        goods: {
+          apples: { name: "Apples", cat: "food", price: 3, slots: 1, color: 13386280 },
+          honey: { name: "Honey", cat: "comfort", price: 9, slots: 1, color: 15773219 }
+        },
+        buildings: {
+          fk_orchard: { name: "Orchard", cat: "food", w: 3, h: 3, cost: { wood: 24, water: 10 }, time: 12, workers: 2, cycle: 20, out: { apples: 10 }, site: { t: { [T.FERTILE]: 1, [T.GRASS]: 0.55 }, r: 3, need: 18 }, season: "farm", prio: 3, likes: ["fk_hives"], desc: "Apples: one more kind of food for every home. Heaviest in autumn, almost bare in winter." },
+          fk_hives: { name: "Beehives", cat: "food", w: 1, h: 1, cost: { wood: 10, clay: 4 }, time: 6, workers: 1, cycle: 24, out: { honey: 3 }, site: { t: { [T.FERTILE]: 1, [T.GRASS]: 0.6, [T.FOREST]: 0.6 }, r: 3, need: 14 }, season: "forage", desc: "Honey, and busy bees: farms, orchards and foragers within six tiles work 15% faster." },
+          fk_common: { name: "Common house", cat: "town", w: 2, h: 2, cost: { planks: 18, stone: 14, pottery: 4 }, time: 14, workers: 2, cycle: 20, in: { apples: 2, honey: 1 }, aura: { r: 9, happy: 7, active: 1 }, desc: "Baked apples and honey by the fire. Homes within nine tiles are happier while it runs, and one more household can bring you a wish." }
+        },
+        techs: {
+          fk_bees: { era: 1, name: "Beekeeping", cost: 170, req: ["clayage"], unlock: ["fk_hives"] },
+          fk_orchards: { era: 1, name: "Orchards", cost: 180, req: ["farming"], unlock: ["fk_orchard"] },
+          fk_common: { era: 1, name: "Common house", cost: 340, req: ["fk_bees", "fk_orchards", "carpentry", "pottery"], unlock: ["fk_common"] }
+        },
+        goals: [
+          { id: "fk_wish", text: "Grant a household’s wish", hint: "Look for a speech bubble over a home and click it.", give: { coins: 20 }, test: (g2) => [Math.min(1, g2.x.folk.granted), 1], when: (g2) => g2.x.folk.open.length > 0 || g2.x.folk.granted > 0 },
+          { id: "fk_call", text: "Call in a favour", hint: "The Folk book (P) lists what people will do for you.", give: { berries: 20 }, test: (g2) => [Math.min(1, g2.x.folk.called), 1], when: (g2) => g2.x.folk.favours >= 2 || g2.x.folk.called > 0 },
+          { id: "fk_apples", text: "Pick 60 apples", hint: "Learn Orchards. Beehives next door help.", give: { coins: 50 }, test: (g2) => [Math.floor(g2.made.apples || 0), 60], when: (g2) => g2.era >= 1 },
+          { id: "fk_story", text: "See a family’s story to its end", give: { coins: 150 }, test: (g2) => [Math.min(1, fkEnded(g2.x.folk).length), 1], when: (g2) => g2.x.folk.granted >= 3 },
+          { id: "fk_ten", text: "Grant 25 wishes", give: { coins: 400 }, test: (g2) => [g2.x.folk.granted, 25], when: (g2) => g2.x.folk.granted >= 5 },
+          { id: "fk_all", text: "Finish all eight family stories", give: { coins: 3e3 }, test: (g2) => [fkEnded(g2.x.folk).length, 8], when: (g2) => fkEnded(g2.x.folk).length > 0 }
+        ],
+        events: [
+          {
+            id: "fk_swarm",
+            title: "A swarm on the signpost",
+            text: "Several thousand bees have chosen a post in the middle of town. They seem pleased with it.",
+            a: ["Coax them into a basket", "Gain 12 honey"],
+            b: ["Leave them be", "Farms and foragers +30% for 3 minutes"],
+            when: (g2) => g2.era >= 1 && g2.season() !== 3,
+            do: (g2, w) => {
+              if (w === "a") g2.give({ honey: 12 });
+              else g2.buff("Bees about town", { farm: 0.3, forage: 0.3 }, 180);
+              return null;
+            }
+          },
+          {
+            id: "fk_fence",
+            title: "The matter of the fence",
+            text: "Two neighbours, one fence, and a line that has moved. Both have brought witnesses.",
+            a: ["Judge it fairly", "+2 favours"],
+            b: ["Give each a fence", "Costs 16 wood, +10 happiness for 3 minutes"],
+            when: (g2) => (g2.pop || 0) >= 14,
+            do: (g2, w) => {
+              const st = g2.x.folk;
+              if (w === "a") st.favours = Math.min(FK_MOST, st.favours + 2);
+              else {
+                if (!g2.pay({ wood: 16 })) return "You do not have 16 wood.";
+                g2.buff("Two good fences", { happy: 10 }, 180);
+              }
+              return null;
+            }
+          }
+        ]
+      },
+      init: () => ({ open: [], fam: {}, favours: 0, granted: 0, called: 0, count: 0, seq: 0, next: 150, cool: {} }),
+      loaded(g2, st) {
+        // a city from before this expansion hears its first wish soon, not at once
+        if (!st.count) st.next = Math.max(st.next, g2.time + 40);
+        st.open = st.open.filter((w) => g2.byId.has(w.home) && (!w.good || GOODS[w.good]));
+      },
+      on(g2, st, type, d) {
+        if (type === "remove") st.open = st.open.filter((w) => w.home !== d.id);
+      },
+      mods(g2, st, add) {
+        for (const id of fkEnded(st)) add(FK_FAMILIES[id].gift.fx);
+      },
+      rate(g2, st, b, x) {
+        if (b.type !== "farm" && b.type !== "fk_orchard" && b.type !== "forager") return;
+        if (b.beeV !== g2.version) {
+          b.beeV = g2.version;
+          b.bees = g2.buildings.filter((o) => o.type === "fk_hives" && Math.hypot(g2.center(o)[0] - g2.center(b)[0], g2.center(o)[1] - g2.center(b)[1]) <= 6);
+        }
+        if (b.bees.some((o) => o.staff && o.build <= 0)) x(1.15, "Bees nearby");
+      },
+      second(g2, st) {
+        if (g2.quiet || g2.still) {
+          // wishes wait while you are away
+          if (g2.quiet) {
+            for (const w of st.open) w.until++;
+            st.next++;
+          }
+          return;
+        }
+        for (const w of st.open.filter((q) => q.until <= g2.time)) {
+          st.open.splice(st.open.indexOf(w), 1);
+          if (w.fam) st.fam[w.fam].rest = g2.time + 120;
+        }
+        if (g2.time < st.next || st.open.length >= fkRoom(g2) || (g2.pop || 0) < 10) return;
+        st.next = g2.time + (fkSpawn(g2, st) ? 120 + g2.rand() * 100 : 20);
+      },
+      advice(g2, st, add) {
+        const w = st.open.find((q) => fkReady(g2, q));
+        if (w) add(2, `${fkWho(w)}’s wish can be granted`, w.home);
+      },
+      // shown above everything else about a home
+      first(ui, g2, st, b) {
+        if (!BUILDINGS[b.type].house) return "";
+        const w = st.open.find((q) => q.home === b.id), id = Object.keys(st.fam).find((k) => st.fam[k].home === b.id);
+        if (w) return `<section>${fkCard(ui, g2, st, w, true)}</section>`;
+        return id ? `<section><div class="row">${fkFace(id)}<span><b>${ui.kit.esc(FK_FAMILIES[id].name)}</b> lives here.<br><span class="mute">${ui.kit.esc(FK_FAMILIES[id].about)}</span></span></div></section>` : "";
+      },
+      // a tap on the bubble opens the home it belongs to
+      pick(app2, g2, st, at3) {
+        for (const w of st.open) {
+          const b = g2.byId.get(w.home);
+          if (!b) continue;
+          const [x, y] = fkBubbleAt(b);
+          if (Math.abs(at3[2] * 32 - x) < 17 && at3[3] * 32 > y - 34 && at3[3] * 32 < y + 4) {
+            app2.select(b);
+            return true;
+          }
+        }
+        return false;
+      },
+      book: {
+        label: "Folk",
+        key: "P",
+        title: "Townsfolk",
+        show: (g2, st) => st.count > 0,
+        dot: (g2, st) => st.open.some((w) => fkReady(g2, w)),
+        side: (ui, g2, st) => `<span><b class="warn">${st.favours}</b> favour${st.favours === 1 ? "" : "s"} owed to you</span>`,
+        html(ui, g2, st) {
+          const { btn: btn2, esc: esc2 } = ui.kit;
+          const open2 = st.open.map((w) => fkCard(ui, g2, st, w)).join("") || '<p class="mute">Nobody needs anything just now. Someone will soon.</p>';
+          const fav = Object.keys(FK_FAVOURS).map((k) => {
+            const f = FK_FAVOURS[k], wait = Math.ceil((st.cool[k] || 0) - g2.time);
+            return `<div class="card"><b>${f.name}</b><span class="grow">${f.desc}</span>${btn2("x-folk", `call:${k}`, wait > 0 ? `Resting, ${ui.kit.span(wait)}` : `Ask for ${f.cost} favours`, "", wait > 0 || st.favours < f.cost ? "disabled" : "")}</div>`;
+          }).join("");
+          const fams = Object.keys(FK_FAMILIES).map((k) => {
+            const F = FK_FAMILIES[k], f = st.fam[k], ch = f?.ch || 0, n = F.story.length, end = ch >= n;
+            if (!f) return '<div class="card" style="opacity:.6"><b>Someone you have not met</b><span class="mute">They will knock when they need something.</span></div>';
+            const c = F.story[ch], lock = !end && !fkCan(g2, c);
+            return `<div class="card"><div class="row">${fkFace(k)}<div><b>${esc2(F.name)}</b><br><span class="mute">${esc2(F.about)}</span></div></div>${ui.kit.bar(ch / n, "m")}<span class="${end ? "good" : "mute"}">${end ? `Gave ${F.gift.name}: ${F.gift.desc}` : `${ch} of ${n} chapters${lock ? `. The next waits for ${(c.era || 0) > g2.era ? `the ${ERAS[c.era].name}` : c.good ? GOODS[c.good].name.toLowerCase() : c.path ? "paths" : "new buildings"}` : ""}`}</span></div>`;
+          }).join("");
+          return `<h3>Wishes</h3><div class="cards" style="margin:8px 0 18px">${open2}</div><h3>Call in a favour</h3><p class="mute">Every wish you grant earns favours. You can hold ${FK_MOST}.</p><div class="cards" style="margin:8px 0 18px">${fav}</div><h3>Families</h3><p class="mute">Each has a story in four parts, and gives the city something lasting at the end.</p><div class="cards" style="margin-top:8px">${fams}</div>`;
+        }
+      },
+      actions: {
+        grant: (app2, g2, st, id) => fkGrant(g2, st, id),
+        call: (app2, g2, st, id) => fkCall(g2, st, id),
+        show(app2, g2, st, id) {
+          const b = g2.byId.get(+id);
+          if (!b) return "That home is gone.";
+          app2.ui.close();
+          app2.select(b);
+          app2.view.focus(b);
+          return null;
+        }
+      },
+      demo(g2, st) {
+        const h = g2.buildings.find((b) => b.type === "hearth"), put = (type) => {
+          for (let r = 3; r < 22; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || g2.canPlace(type, h.x + dx, h.y + dy)) continue;
+            const q = g2.place(type, h.x + dx, h.y + dy, 0, true);
+            if (q.b) q.b.build = 0;
+            return;
+          }
+        };
+        for (const k of ["fk_bees", "fk_orchards", "fk_common"]) g2.done[k] = 1;
+        g2.unlockCache = null;
+        put("fk_common");
+        put("fk_orchard");
+        put("fk_hives");
+        g2.give({ apples: 60, honey: 30, berries: 60, wood: 80 });
+        st.favours = 7;
+        st.granted = 9;
+        for (const [k, ch] of [["ashby", 4], ["pell", 2], ["thistle", 1]]) {
+          st.fam[k] = { ch };
+          fkFamHome(g2, st, k);
+        }
+        for (let i = 0; i < 40 && st.open.length < 3; i++) fkSpawn(g2, st);
+        st.next = g2.time + 60;
+        g2.computeMods();
+      }
+    };
+  }
+});
+var fkEnded = (st) => Object.keys(FK_FAMILIES).filter((k) => (st.fam[k]?.ch || 0) >= FK_FAMILIES[k].story.length);
+var fkBubbleAt = (b) => [(b.x + b.w / 2) * 32, b.y * 32 + 2];
+
 // ../kindlemark-site-full/src/ext/index.js
 var EXTS, MODKEYS, own;
 var init_ext = __esm({
@@ -4587,8 +5065,9 @@ var init_ext = __esm({
     init_neighbours();
     init_wild();
     init_works();
+    init_folk();
     init_trials();
-    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, trials_default];
+    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, trials_default];
     MODKEYS = [];
     own = (kind, id, e) => {
       if (id in kind) throw new Error(`Expansion ${e.id}: "${id}" already exists`);
@@ -4600,6 +5079,7 @@ var init_ext = __esm({
         to[id] = { ...c[key][id], ext: e.id };
         if (key === "goods") GOOD_IDS.push(id);
       }
+      for (const id of c.foods || []) if (!FOODS.includes(id)) FOODS.push(id);
       for (const g2 of c.goals || []) GOALS.push({ ...g2, ext: e.id });
       for (const v of c.events || []) EVENTS.push({ ...v, ext: e.id });
       MODKEYS.push(...c.mods || []);
@@ -12727,8 +13207,169 @@ var trials_view_default = {
   art: { post: post3, herald, arch, burst }
 };
 
+// ../kindlemark-site-full/src/ext/folk.view.js
+init_folk();
+var fkPics = /* @__PURE__ */ new Map();
+var fkPic = (key, w, h, draw, line = true) => {
+  let s2 = fkPics.get(key);
+  if (!s2) {
+    const p = new Px(w, h);
+    draw(p);
+    if (line) p.outline();
+    s2 = { w, h, c: p.canvas(), g: p.glowCanvas(), px: p };
+    fkPics.set(key, s2);
+  }
+  return s2;
+};
+// speech bubble: white while they wait, gold once it can be granted
+var fkBubble = (key, kind, ok) => fkPic(`b${key}${kind}${ok}`, 28, 32, (p) => {
+  const r = ok ? C.gold : C.plaster, a = ok ? r[4] : r[5], d = ok ? r[2] : r[3];
+  p.rect(3, 2, 22, 22, a).rect(2, 3, 24, 20, a).h_(3, 24, 22, d).v_(25, 4, 19, d);
+  for (let i = 0; i < 5; i++) p.h_(11 + i, 24 + i, 6 - i, i ? a : a);
+  if (kind === "good") {
+    const q = new Px(16, 16), f = goodSprite(key);
+    if (f) f(q);
+    p.put(q.outline(), 6, 5);
+    return;
+  }
+  const k = { w: C.wood[2], l: C.wood[4], r: C.red[3], g: C.green[2], h: C.pink[2], b: C.blue[2] };
+  const art3 = {
+    home: ["......rr......", ".....rrrr.....", "....rrrrrr....", "...rrrrrrrr...", "..rrrrrrrrrr..", ".rrrrrrrrrrrr.", "...llllllll...", "...llwwwlll...", "...llwwwlll...", "...llwwwlll..."],
+    path: ["..........ll..", "........llll..", "......llllw...", ".....lllw.....", "....llll......", "....wllll.....", "......lllll...", ".......wlllll.", "......lllllll.", "....lllllllw.."],
+    heart: ["..hhh....hhh..", ".hhhhh..hhhhh.", ".hhhhhhhhhhhh.", ".hhhhhhhhhhhh.", "..hhhhhhhhhh..", "...hhhhhhhh...", "....hhhhhh....", ".....hhhh.....", "......hh......"],
+    quiet: [".......bbbbbb.", "...........b..", "..........b...", ".bbbbb...b....", "....b...bbbbbb", "...b..........", ".bbbbb........"]
+  }[kind];
+  p.stamp(7, 8, art3, k);
+});
+// small faces for the book
+var FK_LOOK = {
+  ashby: { h: "autumn", t: "pink", long: 1, skin: 4 },
+  pell: { h: "snow", t: "slate", beard: 1, skin: 4 },
+  thistle: { h: "gold", t: "green", skin: 5, twin: 1 },
+  corrin: { h: "coal", t: "brick", beard: 1, skin: 2 },
+  vane: { h: "snow", t: "blue", hood: 1, skin: 3 },
+  lodd: { h: "wood", t: "plaster", hat: 1, skin: 4 },
+  bexley: { h: "metal", t: "red", long: 1, gem: 1, skin: 4 },
+  marrow: { h: "wood", t: "teal", hood: 1, skin: 3 }
+};
+var fkFaces = {};
+function fkFace(id) {
+  if (!fkFaces[id]) {
+    let n = 0;
+    for (const c2 of id) n = n * 31 + c2.charCodeAt(0) >>> 0;
+    const o = FK_LOOK[id] || { h: ["wood", "coal", "gold", "autumn"][n % 4], t: ["teal", "red", "green", "blue", "brick"][n % 5], skin: 2 + n % 4, long: n >> 3 & 1, beard: (n >> 4 & 3) === 0 };
+    const p = new Px(24, 24), S3 = C.skin, H = C[o.h], t2 = C[o.t], face = (x, y, flip) => {
+      p.rect(x + 3, y + 14, 12, 8, t2[3]).h_(x + 4, y + 13, 10, t2[4]).v_(x + 14, y + 15, 7, t2[2]).rect(x + 8, y + 12, 3, 3, S3[Math.max(1, o.skin - 1)]);
+      p.rect(x + 5, y + 4, 9, 9, S3[o.skin]).h_(x + 6, y + 13, 7, S3[Math.max(1, o.skin - 1)]).v_(x + 13, y + 5, 8, S3[Math.max(1, o.skin - 1)]);
+      p.rect(x + 4, y + 1, 11, 4, H[3]).h_(x + 5, y + 1, 8, H[4]).v_(x + 4, y + 4, 4, H[2]).v_(x + 14, y + 4, 4, H[2]);
+      if (o.long) p.rect(x + 3, y + 3, 2, 11, H[3]).rect(x + 14, y + 3, 2, 11, H[2]);
+      if (o.hood) p.rect(x + 3, y, 13, 4, t2[2]).h_(x + 4, y, 10, t2[4]).rect(x + 3, y + 3, 2, 12, t2[2]).rect(x + 14, y + 3, 2, 12, t2[1]);
+      if (o.hat) p.rect(x + 4, y - 1, 11, 4, C.plaster[5]).h_(x + 5, y + 3, 9, C.plaster[3]);
+      p.rect(x + 7, y + 7, 1, 2, C.coal[0]).rect(x + 11, y + 7, 1, 2, C.coal[0]).set(x + 9, y + 9, S3[Math.max(1, o.skin - 1)]).h_(x + 8, y + 11, 3, C.red[2]);
+      if (o.beard) p.rect(x + 5, y + 10, 9, 4, H[3]).h_(x + 6, y + 14, 7, H[2]).h_(x + 8, y + 11, 3, C.red[2]);
+      if (o.gem) p.set(x + 9, y + 15, C.gold[5]).rect(x + 8, y + 14, 3, 1, C.gold[4]);
+    };
+    if (o.twin) {
+      face(-2, 2);
+      face(8, 1);
+    } else face(3, 2);
+    p.outline();
+    const c = p.canvas(), out = Object.assign(document.createElement("canvas"), { width: 96, height: 96 }), x2 = out.getContext("2d");
+    x2.imageSmoothingEnabled = false;
+    x2.drawImage(c, 0, 0, 96, 96);
+    fkFaces[id] = out.toDataURL();
+  }
+  return `<img class="face" src="${fkFaces[id]}" alt="">`;
+}
+var fkTree = (p, x, y, s2, seed) => {
+  p.rect(x - 1, y - 10, 3, 10, C.wood[2]).v_(x - 1, y - 10, 10, C.wood[4]);
+  p.ball(x, y - 17, 11, 10, C.leaf, 1, 4).ball(x - 5, y - 13, 7, 6, C.leaf, 1, 4).ball(x + 6, y - 13, 6, 5, C.leaf, 1, 3);
+  for (let i = 0; i < 16; i++) {
+    const a = hash(i, seed, 2) * 6.283, d = Math.sqrt(hash(i, seed, 3)) * 0.85;
+    p.set(x + Math.cos(a) * d * 11, y - 16 + Math.sin(a) * d * 9, C.leaf[i % 2 ? 1 : 5]);
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9 + seed, d = 0.35 + hash(i, seed, 5) * 0.45, X = Math.round(x + Math.cos(a) * d * 11), Y = Math.round(y - 16 + Math.sin(a) * d * 9);
+    p.rect(X, Y, 2, 2, C.red[3]).set(X, Y, C.red[5]).set(X + 1, Y + 1, C.red[2]);
+  }
+};
+var folk_view_default = {
+  goods: {
+    apples: art(["........d.....", ".......dee....", ".......dff....", "...333.d333...", "..34443334432.", ".3455433344432", ".3554333334432", ".3543333333422", ".3443333333322", ".3333333333322", "..33333333322.", "..23333333221.", "...222332221..", "....21..21...."], C.red, C.leaf),
+    honey: art(["..............", "....bbbbbb....", "...bdeeeedb...", "....bbbbbb....", "...23333332...", "..2355444332..", "..2354443332..", "..23FFFFFF32..", "..23FEEEEF32..", "..23FFFFFF32..", "..2344433332..", "..2334333322..", "...22222222...", ".............."], C.gold, C.wood, C.plaster)
+  },
+  sprites: {
+    // three rows of apple trees, a ladder against one, baskets in the grass
+    fk_orchard: { up: 26, draw(p) {
+      const b = 26 + 96;
+      p.patch(56, b - 46, 50, 44, C.grass, 3).floor();
+      for (let i = 0; i < 46; i++) p.set(10 + hash(i, 1, 4) * 92, b - 88 + hash(i, 2, 4) * 84, i % 5 ? C.grass[4] : [C.plaster[5], C.pink[4], C.gold[4]][i % 3]);
+      p.floor();
+      [[26, -62], [56, -65], [86, -62], [26, -33], [86, -33], [26, -5], [56, -7], [86, -4]].forEach(([x, y], i) => fkTree(p, x, b + y, 1, i + 1));
+      // picker's ladder and full baskets in the clearing
+      p.line(47, b - 26, 51, b - 58, C.wood[4]).line(53, b - 26, 56, b - 58, C.wood[3]);
+      for (let k = 0; k < 6; k++) p.h_(48 + (k * 0.7 | 0), b - 30 - k * 5, 6, C.wood[5]);
+      for (const [x, y] of [[60, -27], [70, -24]]) {
+        p.stamp(x, b + y - 8, ["..r.rr..", ".rRrrRr.", "wwwwwwww", "wlwlwlwl", ".lwlwlw.", ".wwwwww."], { r: C.red[3], R: C.red[5], w: C.wood[4], l: C.wood[2] });
+      }
+      worker(p, 50, b - 24, C.gold, C.thatch, 0, "", false);
+      p.rect(3, b - 8, 1, 6, C.wood[1]);
+    } },
+    // straw skeps on a plank bench, with flowers and bees
+    fk_hives: { up: 18, frames: 4, fps: 6, draw(p, f) {
+      const b = 18 + 32;
+      p.patch(24, b - 9, 18, 9, C.grass, 3).floor();
+      p.rect(8, b - 13, 32, 3, C.wood[4]).h_(8, b - 13, 32, C.wood[5]).h_(8, b - 11, 32, C.wood[1]);
+      for (const x of [11, 35]) p.rect(x, b - 10, 2, 7, C.wood[2]);
+      for (const [x, w, h] of [[15, 6, 14], [31, 6, 15]]) {
+        for (let j = 0; j < h; j++) {
+          const half = Math.round(w * Math.sqrt(1 - ((h - j - 1) / h) ** 2 * 0.92));
+          for (let i = -half; i <= half; i++) p.set(x + i, b - 13 - h + j, C.thatch[j % 3 === 2 ? 1 : i < -half / 3 ? 5 : i < half / 2 ? 4 : 3]);
+        }
+        p.rect(x - 1, b - 16, 3, 3, C.coal[0]);
+      }
+      p.bush(9, b - 3, 4, 3, C.leaf, C.pink[3]).bush(38, b - 3, 5, 3, C.leaf, C.gold[4]).bush(23, b - 2, 4, 2, C.leaf, C.blue[5]);
+      const at3 = [[22, 24], [24, 20], [27, 23], [24, 26]];
+      for (let i = 0; i < 4; i++) {
+        const [x, y] = at3[(i + f) % 4];
+        p.set(x - 12 + i * 8, y - 4 + i % 2 * 5, C.gold[4]).set(x - 11 + i * 8, y - 4 + i % 2 * 5, C.coal[1]);
+      }
+    }, outline: true },
+    // a long low house with a wide porch, a table outside and lamps in the windows
+    fk_common: { up: 40, frames: 4, fps: 5, draw(p, f) {
+      const b = 40 + 64;
+      p.patch(40, b - 10, 37, 11, C.soil, 3).floor();
+      p.wall("stone", 9, b - 16, 62, 5);
+      p.wall("timber", 9, b - 40, 62, 25);
+      p.window(15, b - 34, 8, 8, { shutters: C.green, flowers: 1 }).window(56, b - 34, 8, 8, { shutters: C.green, flowers: 1 });
+      p.chimney(59, b - 82, 8, 24, C.stone);
+      p.roof(4, b - 72, 72, 34, C.brick, "tile", 7).eave(9, b - 38, 62, 3);
+      p.pediment(40, b - 56, 15, 13, "timber").gable(40, b - 69, 18, 15, 13, C.brick, "tile");
+      p.door(35, b - 32, 11, 18, C.teal);
+      p.stamp(37, b - 50, ["..d..", ".rRr.", "rrRrr", "rrrrr", ".r.r."], { d: C.leaf[3], r: C.red[3], R: C.red[5] });
+      p.lantern(31, b - 12).lantern(50, b - 12);
+      p.rect(12, b - 9, 17, 3, C.wood[4]).h_(12, b - 9, 17, C.wood[5]).h_(12, b - 7, 17, C.wood[1]).rect(14, b - 6, 2, 4, C.wood[1]).rect(25, b - 6, 2, 4, C.wood[1]);
+      p.oval(17, b - 11, 2, 1, C.red[3]).set(17, b - 12, C.red[5]).rect(22, b - 12, 3, 3, C.gold[3]).h_(22, b - 12, 3, C.plaster[5]);
+      worker(p, 59, b - 2, C.pink, C.wood, 0, "");
+      p.barrel(66, b - 1);
+      const o = f & 1;
+      p.v_(5, b - 26, 24, C.wood[2]).stamp(6, b - 26 + o, ["rrgggrr", "rrgggrr", "rrgggr."], { r: C.red[3], g: C.gold[4] });
+    } }
+  },
+  frame(v, g2, st) {
+    for (const w of st.open) {
+      const b = g2.byId.get(w.home);
+      if (!b) continue;
+      const ok = fkReady(g2, w), [x, y] = fkBubbleAt(b), kind = w.good ? "good" : w.path ? "path" : w.quiet ? "quiet" : w.near || w.tier ? "home" : "heart";
+      // a high y keeps bubbles in front of every roof; dy brings them back up
+      const top = y + 400;
+      v.put(fkBubble(w.good || "", kind, ok), x, top, { ns: 1, dy: -400 - Math.round(Math.abs(Math.sin(v.clock * (ok ? 4 : 1.6) + w.id)) * (ok ? 5 : 2)) });
+    }
+  }
+};
+
 // ../kindlemark-site-full/src/ext/index.view.js
-var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, trials: trials_view_default };
+var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, trials: trials_view_default };
 
 // ../kindlemark-site-full/src/view.js
 var { MAP: N8, T: T6, BUILDINGS: BUILDINGS4, TICK: TICK4 } = data_exports;
@@ -13370,6 +14011,18 @@ var View = class {
     const s2 = this.dpr / this.z, x = (px * s2 + this.ox) / TILE, y = (py * s2 + this.oy) / TILE;
     return [Math.floor(x), Math.floor(y), x, y];
   }
+  // finish any camera glide now, so screen and map positions agree
+  settle() {
+    this.cx = this.wx;
+    this.cy = this.wy;
+    this.ox = Math.round((this.cx - this.cv.width / this.z / 2) * this.z) / this.z;
+    this.oy = Math.round((this.cy - this.cv.height / this.z / 2) * this.z) / this.z;
+  }
+  // tiles to screen pixels, where the camera is heading
+  px(x, y) {
+    const s2 = this.z / this.dpr;
+    return [(x * TILE - this.wx) * s2 + innerWidth / 2, (y * TILE - this.wy) * s2 + innerHeight / 2];
+  }
   variant(b) {
     return BUILDINGS4[b.type].house ? Math.floor(hash(b.x, b.y, 9) * 3) : 0;
   }
@@ -13402,6 +14055,10 @@ var View = class {
   }
   pan(dx, dy) {
     const s2 = this.dpr / this.z;
+    if (this.held) {
+      this.cx -= dx * s2;
+      this.cy -= dy * s2;
+    }
     this.wx = Math.max(0, Math.min(N8 * TILE, this.wx - dx * s2));
     this.wy = Math.max(0, Math.min(N8 * TILE, this.wy - dy * s2));
   }
@@ -13989,6 +14646,40 @@ var UI = class {
     addEventListener("pointerup", () => setTimeout(() => this.down = false, 0), true);
     addEventListener("pointercancel", () => this.down = false, true);
     addEventListener("click", () => this.down = false, true);
+    try {
+      this.fold = JSON.parse(localStorage.getItem("km-fold") || "{}");
+    } catch {
+      this.fold = {};
+    }
+    this.sheet = null;
+    this.dock = document.createElement("nav");
+    this.dock.id = "dock";
+    this.dock.setAttribute("aria-label", "City");
+    this.chip = document.createElement("div");
+    this.chip.id = "chip";
+    document.body.append(this.dock, this.chip);
+    this.layout();
+    addEventListener("resize", () => {
+      this.layout();
+      this.render();
+    });
+  }
+  // phones (and very small windows) get a dock at the bottom and one sheet at a time; everything bigger keeps the full layout
+  layout() {
+    const w = innerWidth, h = innerHeight, c = document.body.classList;
+    this.phone = w < 700 || h < 480;
+    c.toggle("phone", this.phone);
+    c.toggle("wide", this.phone && w > h);
+    if (!this.phone) this.sheet = null;
+  }
+  // keyboard words mean nothing on a touch screen
+  say(t2) {
+    if (!this.app.touch) return t2;
+    return t2.replace(/Select a building, then press U\./, "Tap a building, then Upgrade.").replace(/ \((?:M|P|Y)\)/g, "").replace(/ with M\b/g, " with Move").replace(/The wild book is B\./, "Then open the Wild book.").replace(/\bClick\b/g, "Tap").replace(/\bclick\b/g, "tap").replace("The number by the cursor", "The number while placing");
+  }
+  setSheet(n) {
+    this.sheet = this.sheet === n ? null : n;
+    this.render();
   }
   get g() {
     return this.app.g;
@@ -14042,7 +14733,11 @@ var UI = class {
     return '<svg width="19" height="19" viewBox="0 0 20 20" style="vertical-align:-4px" aria-label="Knowledge"><path d="M10 1l2.200 6.200L19 10l-6.800 2.300L10 19l-2.200-6.700L1 10l6.800-2.800z" fill="#8fd3ea"/></svg>';
   }
   render() {
+    document.body.dataset.sheet = this.sheet || "";
+    document.body.classList.toggle("busy", this.app.mode.k !== "none");
+    document.body.classList.toggle("picked", !!this.app.sel);
     this.top();
+    this.docks();
     this.nav();
     this.left();
     this.shelf();
@@ -14051,31 +14746,52 @@ var UI = class {
     if (this.modal && this.modal.live) this.paintModal();
   }
   top() {
-    const g2 = this.g, s2 = g2.season(), p = g2.seasonLeft() / SEASON, colr = ["#9ccc65", "#ffd257", "#e98a43", "#dcebf0"][s2], fd = g2.foodDays(), sp = this.app.speed, wn = g2.foodRate(), ws = wn ? g2.stock("water") / wn * 60 : 999, h = Math.round(g2.happy ?? 60);
+    const g2 = this.g, span2 = this.phone ? (n) => span(n).replace(" min", "m").replace(" s", "s") : span, s2 = g2.season(), p = g2.seasonLeft() / SEASON, colr = ["#9ccc65", "#ffd257", "#e98a43", "#dcebf0"][s2], fd = g2.foodDays(), sp = this.app.speed, wn = g2.foodRate(), ws = wn ? g2.stock("water") / wn * 60 : 999, h = Math.round(g2.happy ?? 60);
     this.set("#top", `<div class="city">${esc(g2.name)}</div><div class="yr" data-tip="season"><svg class="dial" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="#0f262c" stroke-width="6"/><circle cx="18" cy="18" r="15" fill="none" stroke="${colr}" stroke-width="6" stroke-dasharray="${((1 - p) * 94.25).toFixed(0)} 95" transform="rotate(-90 18 18)"/></svg><span><b>${SEASONS[s2]}</b><br>year ${g2.year()}</span></div>
-<div class="st" data-tip="pop"><b class="${g2.idle > 4 ? "warn" : ""}">${g2.pop || 0}</b><small>/ ${g2.beds || 0} people</small></div>
+<div class="st" data-tip="pop"><b class="${g2.idle > 4 ? "warn" : ""}">${g2.pop || 0}</b><small class="beds">/ ${g2.beds || 0}<span> people</span></small></div>
 <div class="st" data-tip="happy"><b class="${h < 40 ? "bad" : h > 69 ? "good" : ""}">${h}%</b><small>happy</small></div>
-<div class="st" data-tip="food">${this.gi("berries")}<b class="${fd < 45 ? "bad" : ""}">${fd > 900 ? "15+ min" : span(fd)}</b><small class="o">of food</small></div>
-<div class="st" data-tip="water">${this.gi("water")}<b class="${ws < 30 ? "bad" : ""}">${ws > 900 ? "15+ min" : span(ws)}</b></div>
+<div class="st" data-tip="food">${this.gi("berries")}<b class="${fd < 45 ? "bad" : ""}">${fd > 900 ? this.phone ? "15m+" : "15+ min" : span2(fd)}</b><small class="o">of food</small></div>
+<div class="st" data-tip="water">${this.gi("water")}<b class="${ws < 30 ? "bad" : ""}">${ws > 900 ? this.phone ? "15m+" : "15+ min" : span2(ws)}</b></div>
 <div class="st" data-tip="coins">${this.coin()}<b>${num2(Math.floor(g2.coins))}</b><small class="o">+${num2(g2.taxRate || 0)}/min</small></div>
 <div class="st" data-tip="know">${this.spark()}<b>${num2(g2.kpRate)}</b><small class="o">/min</small></div>
 <div class="sp" role="group" aria-label="Speed">${[[0, "II"], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"]].map(([v, l]) => btn("speed", v, l, sp === v ? "on" : "", `aria-label="${v ? `Speed ${v}` : "Pause"}"`)).join("")}</div>`);
   }
+  docks() {
+    const g2 = this.g;
+    if (!this.phone) {
+      this.set(this.chip, "");
+      this.set(this.dock, "");
+      return;
+    }
+    const ic = (d) => `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`, bad = g2.advice().filter((a) => a.sev > 1), any = this.books().some(([k, , , dot]) => dot && k !== "research");
+    const b = (id, l, d, dot) => btn("sheet", id, `${ic(d)}<span>${l}${dot ? '<i class="dot">●</i>' : ""}</span>`, this.sheet === id ? "on" : "");
+    this.set(this.dock, g2.buildings.length ? b("goals", "Goals", "M5 20V3h12l-3 4 3 4H5", bad.length) + b("build", "Build", "M3 11l8-7 8 7M6 10v9h10v-9M11 19v-5") + btn("open", "research", `${ic("M11 2v5M11 15v5M2 11h5M15 11h5M5 5l3 3M14 14l3 3M17 5l-3 3M8 14l-3 3")}<span>Research${!g2.research && g2.kpTotal > 0 ? '<i class="dot">●</i>' : ""}</span>`) + b("books", "Books", "M11 5c-2-2-5-2-8-1.500v14c3-.5 6-.5 8 1.500 2-2 5-2 8-1.500v-14C16 3 13 3 11 5zM11 5v14", any) + btn("open", "menu", `${ic("M3 5h16M3 11h16M3 17h16")}<span>Menu</span>`) : "");
+    const q = g2.goals()[0], top = bad.find((a) => a.sev > 2);
+    if (top) this.set(this.chip, btn("goto", top.b || "", esc(top.text), "alarm"));
+    else if (q) {
+      const [a, n] = g2.goalProgress(q);
+      this.set(this.chip, btn("sheet", "goals", `${esc(q.text)}${n > 1 ? ` <span class="mute">${num2(a)}/${num2(n)}</span>` : ""}`));
+    } else this.set(this.chip, "");
+  }
   nav() {
+    const n = this.books();
+    this.set("#nav", this.app.sel && !this.phone ? "" : n.map(([a, l, k, dot]) => btn("open", a, `<span>${l}${dot ? ' <span class="dot">●</span>' : ""}</span><kbd>${k}</kbd>`)).join(""));
+  }
+  books() {
     const g2 = this.g, kp = Object.values(g2.keepers), docks = g2.buildings.some((b) => B4[b.type].chart);
-    const n = [["research", "Research", "R", !g2.research && g2.kpTotal > 0], ["goods", "Goods", "G"], g2.done.trade && ["trade", "Trade", "T", g2.contracts.some((c) => g2.stock(c.good) >= c.amt)], g2.slots() > 0 && ["council", "Council", "C", g2.edicts.length < g2.slots()], docks && ["charts", "Charts", "V", !!g2.relicPick || g2.ships("sea") > 0], kp.length && ["keepers", "Keepers", "K", kp.some((k) => !k.at)], (g2.era >= 3 || g2.legacy.cities > 0) && ["legacy", "Legacy", "L"], ...this.exts().filter((e) => e.book && (!e.book.show || e.book.show(g2, this.st(e)))).map((e) => [e.id, e.book.label, e.book.key, !!e.book.dot?.(g2, this.st(e))]), ["views", "Views", "O"], ["menu", "Menu", "Esc"]].filter(Boolean);
-    this.set("#nav", this.app.sel ? "" : n.map(([a, l, k, dot]) => btn("open", a, `<span>${l}${dot ? ' <span class="dot">●</span>' : ""}</span><kbd>${k}</kbd>`)).join(""));
+    return [["research", "Research", "R", !g2.research && g2.kpTotal > 0], ["goods", "Goods", "G"], g2.done.trade && ["trade", "Trade", "T", g2.contracts.some((c) => g2.stock(c.good) >= c.amt)], g2.slots() > 0 && ["council", "Council", "C", g2.edicts.length < g2.slots()], docks && ["charts", "Charts", "V", !!g2.relicPick || g2.ships("sea") > 0], kp.length && ["keepers", "Keepers", "K", kp.some((k) => !k.at)], (g2.era >= 3 || g2.legacy.cities > 0) && ["legacy", "Legacy", "L"], ...this.exts().filter((e) => e.book && (!e.book.show || e.book.show(g2, this.st(e)))).map((e) => [e.id, e.book.label, e.book.key, !!e.book.dot?.(g2, this.st(e))]), ["views", "Views", "O"], ["menu", "Menu", "Esc"]].filter(Boolean);
   }
   left() {
     const g2 = this.g, t2 = g2.research && TECHS4[g2.research], adv = g2.advice(), goals2 = g2.goals();
-    const r = g2.kpTotal > 0 || g2.research ? `<div class="slate rs" data-a="open" data-v="research" role="button" tabindex="0"><h3>${t2 ? esc(t2.name) : "Nothing being studied"}</h3>${t2 ? `${bar(g2.rp / t2.cost, "s")}<small class="mute">${num2(g2.rp)} of ${num2(t2.cost)}${g2.kpRate > 1 ? `, about ${span((t2.cost - g2.rp) / g2.kpRate * 60)}` : ""}</small>` : `<small class="mute">${esc((() => {
+    const r = g2.kpTotal > 0 || g2.research ? `<div class="slate rs" data-a="open" data-v="research" role="button" tabindex="0" aria-label="Open research"><h3>${t2 ? esc(t2.name) : "Nothing being studied"}</h3>${t2 ? `${bar(g2.rp / t2.cost, "s")}<small class="mute">${num2(g2.rp)} of ${num2(t2.cost)}${g2.kpRate > 1 ? `, about ${span((t2.cost - g2.rp) / g2.kpRate * 60)}` : ""}</small>` : `<small class="mute">${esc((() => {
       const w = Object.keys(TECHS4).find((k) => g2.techState(k) === "pop");
       return w ? `${TECHS4[w].name} needs ${TECHS4[w].pop} people.` : "Choose what to learn next.";
     })())}</small>`}</div>` : "";
-    this.set("#left", `<div class="slate"><h3>Goals</h3>${goals2.map((q) => {
+    const head2 = (id, l, n) => `<button class="fold" data-a="fold" data-v="${id}" aria-expanded="${!this.fold[id]}"><h3>${l}${this.fold[id] && n ? ` <span class="mute">${n}</span>` : ""}</h3><i></i></button>`;
+    this.set("#left", `<div class="slate">${head2("goals", "Goals", goals2.length)}${this.fold.goals && !this.phone ? "" : goals2.map((q) => {
       const [a, b] = g2.goalProgress(q);
-      return `<div class="goal">${esc(q.text)}${b > 1 ? ` <span class="mute">${num2(a)}/${num2(b)}</span>${bar(a / b)}` : ""}${q.hint ? `<small>${esc(q.hint)}</small>` : ""}</div>`;
-    }).join("") || "Every goal is done."}</div>${r}${adv.length ? `<div class="slate"><h3>What needs you</h3>${adv.map((a) => btn("goto", a.b || "", esc(a.text), `adv s${a.sev}`)).join("")}</div>` : ""}`);
+      return `<div class="goal">${esc(q.text)}${b > 1 ? ` <span class="mute">${num2(a)}/${num2(b)}</span>${bar(a / b)}` : ""}${q.hint ? `<small>${esc(this.say(q.hint))}</small>` : ""}</div>`;
+    }).join("") || "Every goal is done."}</div>${r}${adv.length ? `<div class="slate">${head2("adv", "What needs you", adv.length)}${this.fold.adv && !this.phone ? "" : adv.map((a) => btn("goto", a.b || "", esc(a.text), `adv s${a.sev}`)).join("")}</div>` : ""}`);
   }
   shelf() {
     const g2 = this.g, m = this.app.mode, all = BCATS.map(([id, l]) => [id, l, Object.keys(B4).filter((k) => B4[k].cat === id && g2.unlocked(k) && !(k === "hearth" && g2.buildings.length) && !(B4[k].house && k !== "tent" && k !== "hearth"))]).filter(([id, , l]) => l.length || id === "move" && g2.roadLevel());
@@ -14087,7 +14803,7 @@ var UI = class {
     const list = all.find(([id]) => id === this.cat)[2], rl = g2.roadLevel();
     const tools = this.cat === "move" ? `${rl ? `<button class="bt ${m.k === "road" && m.lvl === 1 ? "on" : ""}" data-a="road" data-v="1" data-tip="road1">${this.roadIcon("#b89562")}Path</button>` : ""}${rl > 1 ? `<button class="bt ${m.k === "road" && m.lvl === 2 ? "on" : ""}" data-a="road" data-v="2" data-tip="road2">${this.roadIcon("#c9c6b8")}Paved road</button>` : ""}` : "";
     const xt = this.exts().flatMap((e) => (e.tools?.(g2, this.st(e)) || []).filter((q) => q.cat === this.cat).map((q) => `<button class="bt ${m.k === "ext" && m.id === e.id && m.tool === q.id ? "on" : ""}" data-a="tool" data-v="${e.id}:${q.id}" data-tip="x:${e.id}:${q.id}">${q.icon}${esc(q.label)}</button>`)).join("");
-    this.set("#bar", `<div class="tabs">${all.map(([id, l, k]) => btn("cat", id, l + (k.some((x) => !this.seen.has(x)) ? ' <span class="warn">●</span>' : ""), id === this.cat ? "on" : "")).join("")}<span class="gap"></span>${btn("undo", "", "Undo", "", 'data-tip="undo"')}${btn("raze", "", "Remove", m.k === "raze" ? "on" : "", 'data-tip="raze"')}</div><div class="shelf" data-keep="s${this.cat}">${tools}${xt}${list.map((k) => this.tile(k)).join("")}</div>`);
+    this.set("#bar", `<div class="tabs">${all.map(([id, l, k]) => btn("cat", id, l + (k.some((x) => !this.seen.has(x)) ? ' <span class="warn">●</span>' : ""), id === this.cat ? "on" : "")).join("")}<span class="gap"></span>${btn("undo", "", "Undo", "tool", 'data-tip="undo"')}${btn("raze", "", "Remove", "tool" + (m.k === "raze" ? " on" : ""), 'data-tip="raze"')}</div><div class="shelf" data-keep="s${this.cat}">${tools}${xt}${list.map((k) => this.tile(k)).join("")}${this.cat === "home" ? `<p class="note">Better homes grow out of tents. ${this.app.touch ? "Tap" : "Click"} a tent, then Rebuild.${g2.unlocked("cottage") ? "" : " Cottages come with research in the Age of Clay."}</p>` : ""}</div>`);
   }
   roadIcon(c) {
     return `<svg width="60" height="56" viewBox="0 0 60 56"><path d="M8 40 L34 24 L52 34 L26 50z" fill="${c}"/><path d="M8 40 L26 50 L26 54 L8 44z M52 34 L52 38 L26 54 L26 50z" fill="#0004"/></svg>`;
@@ -14109,11 +14825,13 @@ var UI = class {
     }
     e.hidden = false;
     const d = B4[b.type], [sv, st] = g2.explain(b);
-    let h = `<div class="hd">${this.bi(b.type)}<div><h3>${esc(d.name)}</h3><span class="mute">${g2.canUp(b) || b.lvl > 1 ? `Level ${b.lvl}${b.spec ? `, ${SPECS[b.spec].name.toLowerCase()}` : ""}` : d.house ? `${b.n} of ${d.house.cap} living here` : ""}</span></div><button class="x" data-a="close" aria-label="Close">×</button></div><section><p class="say ${sv}">${esc(st)}</p></section>`;
+    let h = `<div class="hd">${this.bi(b.type)}<div><h3>${esc(d.name)}</h3><span class="mute">${g2.canUp(b) || b.lvl > 1 ? `Level ${b.lvl}${b.spec ? `, ${SPECS[b.spec].name.toLowerCase()}` : ""}` : d.house ? `${b.n} of ${d.house.cap} living here` : ""}</span></div><button class="x" data-a="close" aria-label="Close">×</button></div><section><p class="say ${sv}">${esc(this.say(st))}</p></section>`;
+    for (const e2 of this.exts()) if (e2.first && b.build <= 0) h += e2.first(this, g2, this.st(e2), b) || "";
+    const same = g2.buildings.filter((q) => q.type === b.type), many = same.length > 1;
     if (d.house) {
       h += `<section><div class="row"><h3 class="grow">Happiness</h3><b>${Math.round(b.hap)}%</b></div>${bar(b.hap / 100, b.hap < 40 ? "b" : "m")}<div class="fx" style="margin-top:7px"><span class="mute">What people expect</span><span class="mute">${36 - 6 * Math.max(0, ["tent", "cottage", "townhouse", "apartment", "dome"].indexOf(b.type))}</span>${(b.why || []).map(([n, t2]) => `<span>${esc(t2)}</span><span class="${n > 0 ? "good" : "bad"}">${n > 0 ? "+" : "−"}${Math.abs(n)}</span>`).join("")}</div></section>`;
       const nx = d.next;
-      if (nx) h += `<section>${g2.unlocked(nx) ? btn("homeup", b.id, `Rebuild as ${B4[nx].name}`, "go", g2.canPay(B4[nx].cost) && b.build <= 0 ? "" : "disabled") + `<p style="margin-top:6px">${this.cost(B4[nx].cost)}</p><p class="mute">Room for ${B4[nx].house.cap}. Wants ${B4[nx].house.needs.map((k) => G3[k].name.toLowerCase()).join(", ")}. Shift-click rebuilds every one you can afford.</p>` : `<span class="mute">Research ${B4[nx].name} to rebuild this as something better.</span>`}</section>`;
+      if (nx) h += `<section>${g2.unlocked(nx) ? btn("homeup", b.id, `Rebuild as ${B4[nx].name}`, "go", g2.canPay(B4[nx].cost) && b.build <= 0 ? "" : "disabled") + `<p style="margin-top:6px">${this.cost(B4[nx].cost)}</p><p class="mute">Room for ${B4[nx].house.cap}. Wants ${B4[nx].house.needs.map((k) => G3[k].name.toLowerCase()).join(", ")}.</p>${many ? btn("homeall", b.id, `Rebuild every ${esc(d.name.toLowerCase().replace(/s$/, ""))} you can afford`, "wideb", g2.canPay(B4[nx].cost) ? "" : "disabled") : ""}` : `<span class="mute">Research ${B4[nx].name} to rebuild this as something better.</span>`}</section>`;
     }
     if (d.cycle && b.build <= 0) {
       const per = (n) => num2(n * 60 * (b.r || 0) / d.cycle), th = b.spec === "thrift";
@@ -14123,15 +14841,15 @@ var UI = class {
     if (keys.length && b.build <= 0) h += `<section><h3>In stock</h3><div class="stk">${keys.map((k) => `${this.gi(k)}${bar((b.s[k] || 0) / g2.cap(b, k), d.out?.[k] ? "" : "s")}<span class="r">${num2(Math.floor(b.s[k] || 0))}/${num2(g2.cap(b, k))}</span>`).join("")}</div></section>`;
     if (d.store && !d.chart && d.only?.length !== 0 && b.build <= 0) h += `<section><h3>Goods it collects</h3><div class="allow">${GOOD_IDS.filter((k) => (g2.made[k] || g2.stock(k) > 0 || b.deny?.[k]) && (!d.only || d.only.includes(G3[k].cat))).map((k) => btn("allow", k, this.gi(k), b.deny?.[k] ? "off" : "", `aria-pressed="${!b.deny?.[k]}" title="${G3[k].name}: ${b.deny?.[k] ? "not collected" : "collected"}"`)).join("")}</div></section>`;
     for (const e2 of this.exts()) if (e2.inspect && b.build <= 0) h += e2.inspect(this, g2, this.st(e2), b) || "";
-    if (d.workers) h += `<section><h3>Priority for workers</h3><div class="seg">${[[0, "Off"], [1, "Low"], [2, "Normal"], [3, "High"]].map(([v, l]) => btn("prio", v, l, b.prio === v ? "on" : "")).join("")}</div></section>`;
+    if (d.workers) h += `<section><h3>Priority for workers</h3><div class="seg">${[[0, "Off"], [1, "Low"], [2, "Normal"], [3, "High"]].map(([v, l]) => btn("prio", v, l, b.prio === v ? "on" : "")).join("")}</div>${many && same.some((q) => q.prio !== b.prio) ? btn("prioall", b.id, `Use this for all ${same.length}`, "wideb") : ""}</section>`;
     const kp = g2.keeperOf(b);
     if (kp) h += `<section>${esc(KEEPERS[kp.id].name)} works here: <span class="good">+${Math.round(g2.keeperBonus(kp, b.type) * 100)}%</span></section>`;
     if (b.lvl >= 3 && d.workers) h += `<section><h3>Specialty</h3><div class="menu">${Object.keys(SPECS).map((k) => btn("spec", k, `<b>${SPECS[k].name}</b>: ${SPECS[k].desc}`, b.spec === k ? "on" : "", 'style="text-align:left"')).join("")}</div></section>`;
     if (g2.canUp(b) && b.build <= 0) {
       const c = g2.upCost(b);
-      h += `<section>${btn("up", b.id, `Upgrade to level ${b.lvl + 1}`, "go", g2.canPay(c) ? "" : "disabled")}<p style="margin-top:6px">${this.cost(c)}</p><p class="mute">${d.cycle ? `Work speed +${Math.round(0.25 / (1 + 0.25 * (b.lvl - 1)) * 100)}%, room +35%` : d.trade ? "Trades 50% faster" : d.only?.length === 0 ? "Room +35%" : "Room +35%, more carriers"}.${b.lvl === 2 && d.workers ? " Level 3 lets you pick a specialty." : ""}</p></section>`;
+      h += `<section>${btn("up", b.id, `Upgrade to level ${b.lvl + 1}`, "go", g2.canPay(c) ? "" : "disabled")}<p style="margin-top:6px">${this.cost(c)}</p><p class="mute">${d.cycle ? `Work speed +${Math.round(0.25 / (1 + 0.25 * (b.lvl - 1)) * 100)}%, room +35%` : d.trade ? "Trades 50% faster" : d.only?.length === 0 ? "Room +35%" : "Room +35%, more carriers"}.${b.lvl === 2 && d.workers ? " Level 3 lets you pick a specialty." : ""}</p>${many && same.some((q) => q !== b && g2.canUp(q) && q.lvl <= b.lvl) ? btn("upall", b.id, "Upgrade every one you can afford", "wideb", g2.canPay(c) ? "" : "disabled") : ""}</section>`;
     }
-    h += `<section><div class="act">${btn("move", b.id, "Move")}${b.type === "hearth" || d.unique ? "" : btn("copy", b.type, "Copy")}${btn("rot", b.id, "Centre")}${b.type === "hearth" ? "" : btn("del", b.id, "Remove", "danger")}</div><p class="mute" style="margin-top:7px">Moving is free and keeps everything. Removing refunds all of it.</p></section>`;
+    h += `<section class="acts"><div class="act">${btn("move", b.id, "Move")}${b.type === "hearth" || d.unique ? "" : btn("copy", b.type, "Copy")}${btn("rot", b.id, "Centre")}${b.type === "hearth" ? "" : btn("del", b.id, "Remove", "danger")}</div><p class="mute" style="margin-top:7px">Moving is free and keeps everything. Removing refunds all of it.</p></section>`;
     this.set(e, h);
     if (!e.dataset.w) {
       e.dataset.w = 1;
@@ -14162,7 +14880,7 @@ var UI = class {
       const k = key.slice(2), d = B4[k], n = g2.buildings.filter((b) => b.type === k).length;
       return `<b>${esc(d.name)}</b>${n ? ` <span class="mute">you have ${n}</span>` : ""}<p>${esc(d.desc)}</p>${d.out || d.kp ? `<p>${Object.keys(d.in || {}).map((x) => `${this.gi(x)}${d.in[x]}`).join(" ")}${d.in && Object.keys(d.in).length ? " become " : "Makes "}${d.kp ? `${this.spark()}${d.kp}` : Object.keys(d.out).map((x) => `${this.gi(x)}${d.out[x]}`).join(" ")} every ${d.cycle} s</p>` : ""}${d.workers ? `<p class="mute">${d.workers} worker${d.workers > 1 ? "s" : ""}</p>` : ""}${this.cost(d.cost)}${d.likes ? `<p class="mute">Works faster next to: ${d.likes.map((l) => B4[l].name.toLowerCase()).join(", ")}</p>` : ""}${d.noise ? '<p class="mute">Noisy: keep five tiles from homes.</p>' : ""}`;
     }
-    const t2 = { season: () => `<b>${SEASONS[g2.season()]}</b>, ${span(g2.seasonLeft())} left<p>Farms now work at ${Math.round(g2.seasonMul("farm") * 100)}%, foragers at ${Math.round(g2.seasonMul("forage") * 100)}%. In winter homes also burn wood.</p>`, pop: () => `<b>${g2.pop || 0} people, ${g2.jobs || 0} jobs, ${g2.beds || 0} beds</b><p>${esc(g2.settle?.why || (g2.settle?.every ? `A settler arrives about every ${Math.max(1, Math.round(g2.settle.every))} s.` : ""))}</p>${g2.idle ? `<p>${g2.idle} without a job.</p>` : ""}`, happy: () => `<b>Average happiness</b><p>Changes how fast everyone works (now ${Math.round((0.65 + 0.55 * (g2.happy ?? 60) / 100) * 100)}%), how much tax they pay and how fast settlers arrive. Expansions together can add 25 to a home at most. Click a home to see why it feels the way it does.</p>`, food: () => `<b>Food in store</b><p>People eat ${num2(g2.foodRate())} a minute. You make ${num2(FOODS4.reduce((s2, f) => s2 + (g2.rates.made[f] || 0), 0))}.</p><p class="mute">Each extra kind of food makes homes happier. Nobody starves here, but hungry homes get unhappy and people leave.</p>`, water: () => `<b>Water in store</b><p>Homes drink ${num2(g2.foodRate())} a minute. You draw ${num2(g2.rates.made.water || 0)}.</p>`, coins: () => `<b>Coins</b><p>Homes pay ${num2(g2.taxRate || 0)} a minute. Better homes and happier people pay more. Spend coins on upgrades and trade.</p>`, know: () => `<b>Knowledge</b><p>${num2(g2.kpRate)} a minute from your places of learning.</p>`, road1: () => '<b>Path</b><p>Carriers walk twice as fast. Drag to draw. Works over water as a bridge.</p><p class="mute">1 wood a tile, 6 over water</p>', road2: () => '<b>Paved road</b><p>Three times walking speed. Can be laid straight over paths.</p><p class="mute">2 stone a tile</p>', undo: () => 'Take back the last thing you built, moved, removed or drew. <span class="mute">Ctrl+Z</span>', raze: () => 'Click or drag to remove. Everything is refunded. <span class="mute">X</span>' }[key];
+    const t2 = { season: () => `<b>${SEASONS[g2.season()]}</b>, ${span(g2.seasonLeft())} left<p>Farms now work at ${Math.round(g2.seasonMul("farm") * 100)}%, foragers at ${Math.round(g2.seasonMul("forage") * 100)}%. In winter homes also burn wood.</p>`, pop: () => `<b>${g2.pop || 0} people, ${g2.jobs || 0} jobs, ${g2.beds || 0} beds</b><p>${esc(g2.settle?.why || (g2.settle?.every ? `A settler arrives about every ${Math.max(1, Math.round(g2.settle.every))} s.` : ""))}</p>${g2.idle ? `<p>${g2.idle} without a job.</p>` : ""}`, happy: () => `<b>Average happiness</b><p>Changes how fast everyone works (now ${Math.round((0.65 + 0.55 * (g2.happy ?? 60) / 100) * 100)}%), how much tax they pay and how fast settlers arrive. Expansions together can add 25 to a home at most. Pick a home to see why it feels the way it does.</p>`, food: () => `<b>Food in store</b><p>People eat ${num2(g2.foodRate())} a minute. You make ${num2(FOODS4.reduce((s2, f) => s2 + (g2.rates.made[f] || 0), 0))}.</p><p class="mute">Each extra kind of food makes homes happier. Nobody starves here, but hungry homes get unhappy and people leave.</p>`, water: () => `<b>Water in store</b><p>Homes drink ${num2(g2.foodRate())} a minute. You draw ${num2(g2.rates.made.water || 0)}.</p>`, coins: () => `<b>Coins</b><p>Homes pay ${num2(g2.taxRate || 0)} a minute. Better homes and happier people pay more. Spend coins on upgrades and trade.</p>`, know: () => `<b>Knowledge</b><p>${num2(g2.kpRate)} a minute from your places of learning.</p>`, road1: () => '<b>Path</b><p>Carriers walk twice as fast. Drag to draw. Works over water as a bridge.</p><p class="mute">1 wood a tile, 6 over water</p>', road2: () => '<b>Paved road</b><p>Three times walking speed. Can be laid straight over paths.</p><p class="mute">2 stone a tile</p>', undo: () => `Take back the last thing you built, moved, removed or drew. ${this.app.touch ? "" : '<span class="mute">Ctrl+Z</span>'}`, raze: () => 'Click or drag to remove. Everything is refunded. <span class="mute">X</span>' }[key];
     return t2 ? t2() : "";
   }
   toast(text, kind = "info") {
@@ -14180,6 +14898,7 @@ var UI = class {
       this.close();
       return;
     }
+    this.sheet = null;
     this.modal = { name, arg, live: ["research", "goods", "trade", "council", "charts", "keepers", "legacy"].includes(name) || EXTS.some((e) => e.id === name) };
     $("#modal").hidden = false;
     this.html.delete($("#modal"));
@@ -14213,7 +14932,7 @@ var UI = class {
         return `<button class="tech ${s2 === "pop" || s2 === "won" ? "locked" : s2} ${now ? "now" : ""} ${hov.includes(k) ? "req" : ""}" data-a="study" data-v="${k}" data-tech="${k}">${t2.unlock ? `<span class="ic">${t2.unlock.map((u) => this.bi(u)).join("")}</span>` : ""}<b>${esc(t2.name)}</b><small>${esc(what(t2))}</small>${s2 === "done" ? "" : `<small>${now ? `${num2(g2.rp)} of ` : ""}${num2(t2.cost)} ${s2 === "pop" ? `<span class="warn">needs ${t2.pop} people (best ${g2.peakPop})</span>` : s2 === "won" ? '<span class="warn">release the Skylantern first</span>' : ""}${q >= 0 ? `<span class="q">queued ${q + 1}</span>` : ""}</small>`}${now ? bar(g2.rp / t2.cost, "s") : ""}</button>`;
       }).join("")}</div>`;
     }).join("");
-    return this.book("Research", `<div class="tree">${cols}</div>`, { side: `<span class="mute">${this.spark()} ${num2(g2.kpRate)} a minute. Click anything to study it; what it needs is queued first.</span>` });
+    return this.book("Research", `<div class="tree">${cols}</div>`, { side: `<span class="mute">${this.spark()} ${num2(g2.kpRate)} a minute. ${this.app.touch ? "Tap" : "Click"} anything to study it; what it needs is queued first.</span>` });
   }
   m_goods() {
     const g2 = this.g, s2 = g2.stocks(), rows = Object.keys(CATS).map((c) => {
@@ -14274,24 +14993,24 @@ var UI = class {
     const g2 = this.g, e = g2.embersNow(), L = g2.legacy;
     return this.book("Legacy", `<p style="max-width:68ch">Carry an ember from this hearth to new land. The new city starts small, but whatever you learn here stays with you. This city would send you off with <b class="warn">${e} embers</b>${e ? "" : ", once it reaches the Age of Iron"}.</p><h3 style="margin:16px 0 8px">What you carry (${L.embers} embers to spend)</h3><div class="cards">${Object.keys(PERKS).map((k) => {
       const p = PERKS[k], l = L.perks[k] || 0, c = p.cost * (l + 1), max = l >= p.max;
-      return `<button class="card" data-a="perk" data-v="${k}" ${max || L.embers < c ? "disabled" : ""}><b>${esc(p.name)}</b><span>${esc(p.desc)}</span><span class="mute">${max ? "Fully learned" : `${c} embers`}, ${l} of ${p.max}</span></button>`;
+      return `<button class="card" data-a="perk" data-v="${k}" ${max || L.embers < c ? "disabled" : ""}><b>${esc(p.name)}</b><span>${esc(p.desc)}</span><span class="mute">${max ? "Fully learned" : `${c} ember${c > 1 ? "s" : ""}`}, ${l} of ${p.max}</span></button>`;
     }).join("")}</div>${g2.era >= 3 ? `<h3 style="margin:18px 0 8px">Found a new city</h3>${this.founding("found", "Carry the ember")}` : ""}`);
   }
   founding(a, label) {
-    return `<div class="row" style="margin-bottom:9px"><label for="cname">Name</label><input id="cname" maxlength="24" value="${esc(this.newName || "Kindlemark")}" class="grow"><label for="cseed">Map number</label><input id="cseed" placeholder="random" maxlength="9" style="width:104px" inputmode="numeric"></div><div class="cards">${Object.keys(LANDS).map((k) => `<div class="card"><h3>${LANDS[k].name}</h3><span class="grow">${esc(LANDS[k].desc)}</span>${btn(a, k, label, "go")}</div>`).join("")}</div><h3 style="margin:16px 0 8px">Expansions in this city</h3><div class="cards">${EXTS.filter((e) => !e.always).map((e) => `<label class="card" style="flex-direction:row;gap:10px"><input type="checkbox" data-c="ext" data-v="${e.id}" ${this.app.extOff[e.id] ? "" : "checked"}><span><b>${esc(e.name)}</b><br><span class="mute">${esc(e.blurb)}</span></span></label>`).join("")}</div>`;
+    return `<div class="row found"><label for="cname">Name</label><input id="cname" maxlength="24" value="${esc(this.newName || "Kindlemark")}" class="grow"><label for="cseed">Map number</label><input id="cseed" placeholder="random" maxlength="9" style="width:104px" inputmode="numeric"></div><div class="cards">${Object.keys(LANDS).map((k) => `<div class="card"><h3>${LANDS[k].name}</h3><span class="grow">${esc(LANDS[k].desc)}</span>${btn(a, k, label, "go")}</div>`).join("")}</div><h3 style="margin:16px 0 8px">Expansions in this city</h3><div class="cards">${EXTS.filter((e) => !e.always).map((e) => `<label class="card" style="flex-direction:row;gap:10px"><input type="checkbox" data-c="ext" data-v="${e.id}" ${this.app.extOff[e.id] ? "" : "checked"}><span><b>${esc(e.name)}</b><br><span class="mute">${esc(e.blurb)}</span></span></label>`).join("")}</div>`;
   }
   m_new() {
     return this.book("Choose your land", `<p class="mute" style="margin-bottom:12px">Every land has water, trees and every ore within reach.</p>${this.founding("newgame", "Settle here")}`, { lock: !this.g.buildings.length && !this.app.hasCity });
   }
   m_menu() {
     const o = this.app.opts, tg = (k, l) => `<label for="o-${k}">${l}</label><input type="checkbox" id="o-${k}" data-c="opt" data-v="${k}" ${o[k] ? "checked" : ""}>`;
-    return this.book("Menu", `<div class="two"><div class="menu"><h3>Cities</h3>${window.desk ? "" : `<p class="mute">${store.state || window.kmOffline || "Saved on this device only"}</p>`}${this.app.slots.map((s2) => `<div class="slot"><div class="grow"><b>${s2.meta ? esc(s2.meta.name) : "Empty"}</b><br><span class="mute">${s2.meta ? `${ERAS[s2.meta.era].name}, ${s2.meta.pop} people` : ""}</span></div>${s2.id === this.app.slot ? '<span class="good">playing</span>' : btn("slot", s2.id, s2.meta ? "Play" : "Start here")}</div>`).join("")}<div class="row" style="flex-wrap:wrap">${btn("open", "new", "New city in this slot")}${btn("export", "", "Export save")}${btn("import", "", "Import save")}${window.desk ? btn("saves", "", "Open saves folder") : ""}</div>${btn("open", "cityidle", "Bring in a City Idle save")}</div>
+    return this.book("Menu", `<div class="two"><div class="menu"><h3>Cities</h3>${window.desk ? "" : `<p class="mute">${store.state || window.kmOffline || "Saved on this device only"}</p>`}${this.app.slots.map((s2) => `<div class="slot"><div class="grow"><b>${s2.meta ? esc(s2.meta.name) : "Empty"}</b><br><span class="mute">${s2.meta ? `${ERAS[s2.meta.era].name}, ${s2.meta.pop} people` : ""}</span></div>${s2.id === this.app.slot ? '<span class="good">playing</span>' : btn("slot", s2.id, s2.meta ? "Play" : "Start here")}</div>`).join("")}<div class="row" style="flex-wrap:wrap">${btn("open", "new", "New city in this slot")}${btn("export", "", "Export save")}${btn("import", "", "Import save")}${window.desk ? btn("saves", "", "Open saves folder") : ""}</div>${btn("open", "cityidle", "Bring in a City Idle save")}${window.kmUpdate ? btn("reload", "", "New version ready: reload now", "go") : ""}${this.app.spare() ? btn("unspare", "", `Bring back ${esc(this.app.spare().name)}, replaced earlier`) : ""}</div>
 <div><h3>Settings</h3><div class="set" style="margin:8px 0 14px"><label for="v1">Music</label><input type="range" id="v1" min="0" max="1" step=".05" value="${o.music}" data-c="vol" data-v="music"><label for="v2">Effects</label><input type="range" id="v2" min="0" max="1" step=".05" value="${o.sfx}" data-c="vol" data-v="sfx">${tg("cycle", "Day and night")}${tg("weather", "Rain and snow")}${tg("events", "Visitors and events")}${tg("autoResearch", "Pick the next study when the queue is empty")}${tg("shadows", "Shadows")}</div>
-<h3>Keys</h3><div class="fx mute" style="margin-top:6px"><span>Move the camera</span><span>WASD or drag</span><span>Pause, speeds</span><span>Space, 1 to 4</span><span>Copy, move, remove</span><span>Z, M, X</span><span>Upgrade the selected building</span><span>U</span><span>Place several</span><span>hold Shift, or drag</span><span>Undo</span><span>Ctrl+Z</span><span>Full screen</span><span>F11</span></div></div></div>`);
+${this.app.touch ? `<h3>Controls</h3><div class="fx mute" style="margin-top:6px"><span>Move the map</span><span>one finger</span><span>Zoom</span><span>pinch</span><span>Place a building</span><span>drag anywhere, then Place</span><span>Draw paths</span><span>one finger draws, two move</span><span>What a number means</span><span>tap it</span></div>` : `<h3>Keys</h3><div class="fx mute" style="margin-top:6px"><span>Move the camera</span><span>WASD or drag</span><span>Pause, speeds</span><span>Space, 1 to 4</span><span>Copy, move, remove</span><span>Z, M, X</span><span>Upgrade the selected building</span><span>U</span><span>Place several</span><span>hold Shift, or drag</span><span>Undo</span><span>Ctrl+Z</span><span>Turn a building while placing</span><span>F</span><span>Full screen</span><span>F11</span></div>`}</div></div>`);
   }
   m_views() {
     const v = this.app.view_;
-    return this.book("Views", `<div class="cards">${[["", "Plain", "Just the city."], ["eff", "Work", "How busy each workplace has been. Green is busy, red is idle."], ["happy", "Mood", "How happy each home is."], ["reach", "Reach", "Ground covered by storehouses and markets."], ["land", "Land", "Rich soil, clay and every ore seam."], ["quiet", "Noise", "Where workshops make homes unhappy."]].map(([k, l, d]) => `<button class="card ${v === k ? "on" : ""}" data-a="view" data-v="${k}"><h3>${l}</h3><span>${d}</span></button>`).join("")}</div>`, { side: '<span class="mute">Press O to step through these.</span>' });
+    return this.book("Views", `<div class="cards">${[["", "Plain", "Just the city."], ["eff", "Work", "How busy each workplace has been. Green is busy, red is idle."], ["happy", "Mood", "How happy each home is."], ["reach", "Reach", "Ground covered by storehouses and markets."], ["land", "Land", "Rich soil, clay and every ore seam."], ["quiet", "Noise", "Where workshops make homes unhappy."]].map(([k, l, d]) => `<button class="card ${v === k ? "on" : ""}" data-a="view" data-v="${k}"><h3>${l}</h3><span>${d}</span></button>`).join("")}</div>`, { side: this.app.touch ? "" : '<span class="mute">Press O to step through these.</span>' });
   }
   m_away(a) {
     return this.book(a.done ? "While you were away" : "Catching up", a.done ? `<p>You were gone ${span(a.r.gone)}. The city worked for ${span(a.r.simmed)} of it.</p><div class="cards" style="margin:14px 0">${a.r.pop ? `<div>${a.r.pop > 0 ? "+" : ""}${a.r.pop} people</div>` : ""}<div>${this.coin()} ${a.r.coins > 0 ? "+" : ""}${num2(a.r.coins)}</div>${a.r.goods.slice(0, 10).map(([k, n]) => `<div class="${n < 0 ? "bad" : ""}">${this.gi(k)} ${n > 0 ? "+" : ""}${num2(n)} ${G3[k].name.toLowerCase()}</div>`).join("")}</div>${a.r.notes.slice(0, 9).map((n) => `<p>${esc(n.text)}</p>`).join("")}<p style="margin-top:14px">${btn("close-book", "", "Back to the city", "go")}</p>` : `<p>The city kept working while you were gone. Playing it back now.</p><div style="margin:14px 0">${bar(a.p, "m")}</div>${btn("skipaway", "", "Stop here")}`, { sm: 1, lock: !a.done });
@@ -14300,7 +15019,7 @@ var UI = class {
     return this.book(a.title, `<p>${esc(a.text)}</p><div class="row" style="margin-top:16px">${btn("yes", "", a.yes, "go")}${btn("close-book", "", "Cancel")}</div>`, { sm: 1 });
   }
   m_paste(a) {
-    return this.book(a.title, `<p>${a.text}</p><textarea id="paste" rows="9" style="width:100%;margin:12px 0;user-select:text;resize:vertical" spellcheck="false" ${a.value ? "readonly" : ""}>${a.value ? esc(a.value) : ""}</textarea><div class="row">${a.value ? btn("copytext", "", "Copy", "go") : btn(a.act, "", a.label, "go")}${a.value ? btn("download", "", "Save as file") : '<label class="grow mute">or choose a file <input type="file" id="pfile" data-c="file" accept=".txt,.json,.save" style="border:0;background:none"></label>'}</div><p id="perr" class="bad" style="margin-top:9px"></p>`, { sm: 1 });
+    return this.book(a.title, `<p>${a.text}</p><textarea id="paste" rows="9" style="width:100%;margin:12px 0;user-select:text;resize:vertical" spellcheck="false" ${a.value ? "readonly" : ""}>${a.value ? esc(a.value) : ""}</textarea><div class="row">${a.value ? btn("copytext", "", "Copy", "go") : btn(a.act, "", a.label, "go")}${a.value ? (navigator.canShare && this.app.touch ? btn("sharesave", "", "Share as file") : "") + btn("download", "", "Save as file") : '<label class="grow mute">or choose a file <input type="file" id="pfile" data-c="file" accept=".txt,.json,.save" style="border:0;background:none"></label>'}</div>${a.act === "doimport" ? '<p class="mute" style="margin-top:9px">The city you replace is kept, and the menu can bring it back.</p>' : ""}<p id="perr" class="bad" style="margin-top:9px"></p>`, { sm: 1 });
   }
   m_cityidle(a = {}) {
     const lands = `<label for="ciland">Land</label><select id="ciland">${Object.keys(LANDS).map((k) => `<option value="${k}">${LANDS[k].name}</option>`).join("")}</select>`;
@@ -14415,39 +15134,77 @@ function touch(app2, IDLE2) {
   bar2.hidden = true;
   document.body.append(bar2);
   const pts = /* @__PURE__ */ new Map();
-  let pinch = null, one = null, on2 = false;
+  let pinch = null, one = null, on2 = false, more2 = false;
   const enable = () => {
     if (on2) return;
     on2 = true;
     document.body.classList.add("touch");
     app2.touch = true;
+    app2.ui.render();
   };
-  if (matchMedia("(pointer: coarse)").matches) enable();
+  if (matchMedia("(pointer: coarse)").matches) {
+    on2 = true;
+    document.body.classList.add("touch");
+    app2.touch = true;
+  }
+  const placing = () => app2.mode.k === "build" || app2.mode.k === "move";
+  // the card under the map while you place, draw or remove. It says what the pointer tip says on a PC
   app2.hand = () => {
     const m = app2.mode;
     if (!on2 || m.k === "none") {
       bar2.hidden = true;
+      more2 = false;
       return;
     }
     bar2.hidden = false;
-    const place = m.k === "build" || m.k === "move", d = m.type && app2.names(m.type), t2 = m.k === "build" ? d : m.k === "move" ? `Move ${d}` : m.k === "road" ? "Draw with one finger, move with two" : m.k === "raze" ? "Tap or drag over what should go" : m.k === "assign" ? "Tap a workplace" : "Use one finger here, two to move";
-    const h = `<span>${t2}</span>${place ? '<button class="go" data-h="place">Place here</button>' : ""}${m.k === "build" ? '<button data-h="more">Place and keep</button>' : ""}<button data-h="done">${place ? "Cancel" : "Done"}</button>`;
+    const place = placing(), g2 = app2.g, ui = app2.ui, d = place && data_exports.BUILDINGS[m.type];
+    let h;
+    if (place) {
+      const cost = m.k === "build" && Object.keys(d.cost).length ? ui.cost(d.cost) : "", turn = d.w !== d.h;
+      h = `<div class="what"><b>${m.k === "move" ? "Move " : ""}${esc(d.name)}</b>${cost}${m.k === "build" && !d.unique ? '<button data-h="info" class="q" aria-label="What it does">?</button>' : ""}</div><div class="tip2">${app2.note || (d.desc && m.k === "build" ? `<span class="mute">${esc(d.desc)}</span>` : '<span class="mute">Drag anywhere to move it.</span>')}</div>${more2 ? `<div class="more">${ui.tip(`b:${m.type}`)}</div>` : ""}<div class="go2"><button data-h="done">Cancel</button>${turn ? '<button data-h="turn">Turn</button>' : ""}${m.k === "build" && !d.unique ? `<button data-h="more" ${app2.good ? "" : "disabled"}>Place more</button>` : ""}<button class="go" data-h="place" ${app2.good ? "" : "disabled"}>${m.k === "move" ? "Move here" : "Place"}</button></div>`;
+    } else {
+      const t2 = m.k === "road" ? `${m.lvl === 2 ? "Paved road" : "Path"}: one finger draws, two move the map` : m.k === "raze" ? "Tap or drag over what should go. All of it is refunded." : m.k === "assign" ? "Tap a workplace" : app2.note || "One finger works here, two move the map";
+      h = `<div class="tip2">${t2}</div><div class="go2">${m.k === "road" || m.k === "raze" ? '<button data-h="undo">Undo</button>' : ""}<button class="go" data-h="done">Done</button></div>`;
+    }
     if (bar2.dataset.k !== h) {
       bar2.dataset.k = h;
       bar2.innerHTML = h;
     }
   };
   bar2.addEventListener("click", (e) => {
-    const h = e.target.closest("[data-h]")?.dataset.h;
-    if (!h) return;
+    const b = e.target.closest("[data-h]"), h = b?.dataset.h;
+    if (!h || b.disabled) return;
     if (h === "done") app2.setMode(IDLE2);
-    else {
+    else if (h === "undo") app2.do("undo");
+    else if (h === "info") more2 = !more2;
+    else if (h === "turn") {
+      app2.rot = (app2.rot + 1) % 4;
+      app2.hover();
+    } else {
+      const m = app2.mode, n = app2.g.buildings.length;
       app2.painting = h === "more";
       app2.act(h === "more");
       app2.painting = 0;
+      if (h === "more" && app2.g.buildings.length > n) beside2(m);
     }
     app2.hand();
   });
+  // after "Place more", step the outline to the nearest free spot next door
+  const beside2 = (m) => {
+    const g2 = app2.g, [w, h] = g2.size(data_exports.BUILDINGS[m.type], app2.rot), s2 = 32 * app2.view.z / app2.view.dpr;
+    for (let k = 1; k < 4; k++) for (const [dx, dy] of [[w * k, 0], [0, h * k], [-w * k, 0], [0, -h * k]]) if (!g2.canPlace(m.type, m.x + dx, m.y + dy, app2.rot)) {
+      nudge(dx * s2, dy * s2);
+      return;
+    }
+  };
+  // move the outline by screen pixels; near the edge the map moves instead
+  const nudge = (dx, dy) => {
+    const M2 = app2.mouse, low = bar2.hidden ? innerHeight : bar2.getBoundingClientRect().top, x = M2.x + dx, y = M2.y + dy, X = Math.max(50, Math.min(innerWidth - 50, x)), Y = Math.max(110, Math.min(low - 40, y));
+    M2.x = X;
+    M2.y = Y;
+    if (x !== X || y !== Y) app2.view.pan(X - x, Y - y);
+    app2.hover();
+  };
   const mid = () => {
     const [a, b] = [...pts.values()];
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
@@ -14465,6 +15222,7 @@ function touch(app2, IDLE2) {
     } catch {
     }
     document.activeElement?.blur?.();
+    app2.view.held = 1;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2) {
       pinch = mid();
@@ -14475,6 +15233,7 @@ function touch(app2, IDLE2) {
     if (pts.size > 2) return;
     const k = app2.mode.k, paint = k === "road" || k === "raze" || k === "ext" && app2.paints();
     one = { x: e.clientX, y: e.clientY, moved: 0, paint, t: performance.now() };
+    if (placing()) return;
     app2.mouse.x = e.clientX;
     app2.mouse.y = e.clientY;
     if (paint) {
@@ -14497,26 +15256,32 @@ function touch(app2, IDLE2) {
       pinch.x = m.x;
       pinch.y = m.y;
       const r = m.d / pinch.d;
-      if (r > 1.28 || r < 0.78) {
+      if (r > 1.22 || r < 0.82) {
         app2.view.zoom(r > 1 ? 0.8 : 1.25, m.x, m.y);
         pinch.d = m.d;
       }
+      if (placing()) app2.hover();
       return;
     }
     if (!one) return;
     one.moved += Math.abs(dx) + Math.abs(dy);
+    // the outline follows the finger's movement, not its position, so your hand never hides it
+    if (placing()) {
+      if (one.moved > 8) nudge(dx, dy);
+      return;
+    }
     app2.mouse.x = e.clientX;
     app2.mouse.y = e.clientY;
     if (one.paint) {
       if (one.moved > 6) app2.paintTile();
       app2.hover();
-    } else if (app2.mode.k === "build" || app2.mode.k === "move") app2.hover();
-    else if (one.moved > 8) app2.view.pan(dx, dy);
+    } else if (one.moved > 8) app2.view.pan(dx, dy);
   }, true);
   const up = (e) => {
     if (e.pointerType === "mouse") return;
     stop(e);
     pts.delete(e.pointerId);
+    if (!pts.size) app2.view.held = 0;
     if (pinch) {
       if (pts.size < 2) pinch = null;
       one = null;
@@ -14525,7 +15290,6 @@ function touch(app2, IDLE2) {
     }
     const o = one;
     one = null;
-    app2.lastT === void 0;
     if (!o || e.type === "pointercancel") return;
     if (o.paint) {
       if (o.moved <= 6) {
@@ -14537,10 +15301,13 @@ function touch(app2, IDLE2) {
       return;
     }
     if (o.moved > 10) return;
-    if (app2.mode.k === "build" || app2.mode.k === "move") {
-      app2.hover();
-      app2.hand();
-    } else app2.act(false);
+    if (placing()) {
+      nudge(o.x - app2.mouse.x, o.y - app2.mouse.y);
+      return;
+    }
+    // with a sheet open, a tap on the map puts it away
+    if (app2.ui.sheet) return app2.ui.setSheet(null);
+    app2.act(false);
   };
   c.addEventListener("pointerup", up, true);
   c.addEventListener("pointercancel", up, true);
@@ -15016,6 +15783,22 @@ var App = class {
     const g2 = this.g;
     g2.startAway(secs);
     this.busy = true;
+    if (secs < 600) {
+      // a short break: no window, just a line about it
+      const go2 = () => {
+        if (this.g !== g2) {
+          this.busy = false;
+          return;
+        }
+        if (g2.runAway(12) < 1) return setTimeout(go2, 0);
+        const r = g2.endAway();
+        this.busy = false;
+        this.view.treeV = -1;
+        this.ui.toast(`Caught up ${span(r.gone)}.${r.pop > 0 ? ` +${r.pop} people.` : ""}`, "info");
+        this.save();
+      };
+      return go2();
+    }
     const m = { done: false, p: 0 };
     this.ui.open("away", m);
     const go = () => {
@@ -15045,9 +15828,16 @@ var App = class {
   }
   setMode(m) {
     this.mode = m;
+    if (m.k !== "none") this.ui.sheet = null;
+    this.good = "";
     if (this.touch && (m.k === "build" || m.k === "move")) {
+      const q = m.k === "move" && this.g.byId.get(m.id), p = q && this.view.px(q.x + q.w / 2, q.y + q.h / 2);
       this.mouse.x = innerWidth / 2;
-      this.mouse.y = innerHeight * 0.45;
+      this.mouse.y = innerHeight * 0.42;
+      this.view.settle();
+      // a building you are moving starts where it stands
+      if (p && p[0] > 30 && p[1] > 80 && p[0] < innerWidth - 30 && p[1] < innerHeight - 200) [this.mouse.x, this.mouse.y] = p;
+      if (m.k === "build") this.offer(m.type);
     }
     this.view.ghost(null);
     this.view.tile(0, 0, false);
@@ -15059,6 +15849,39 @@ var App = class {
     this.ui.render();
     this.hand?.();
   }
+  // on a touch screen the outline starts on the best free spot in sight, not on top of whatever is in the middle
+  offer(type) {
+    const g2 = this.g, d = B7[type], [w, h] = g2.size(d, this.rot), [, , mx, my] = this.view.at(this.mouse.x, this.mouse.y);
+    let best2 = null, bs = -1e9;
+    for (let y = Math.floor(my) - 14; y < my + 14; y++) for (let x = Math.floor(mx) - 18; x < mx + 18; x++) {
+      const [px, py] = this.view.px(x + w / 2, y + h / 2);
+      if (px < 60 || py < 130 || px > innerWidth - 60 || py > innerHeight - 230 || g2.canPlace(type, x, y, this.rot)) continue;
+      const sc = (d.site ? Math.min(1, g2.siteYield(type, x, y, this.rot)) * 14 : 0) - Math.hypot(x + w / 2 - mx, y + h / 2 - my);
+      if (sc > bs) {
+        bs = sc;
+        best2 = [px, py];
+      }
+    }
+    if (!best2) {
+      // nothing in sight: go and look at the nearest place that would do
+      const hb = g2.buildings.find((b) => b.type === "hearth"), [cx, cy] = hb ? g2.center(hb) : [mx, my];
+      for (let y = 1; y < N11 - 1; y++) for (let x = 1; x < N11 - 1; x++) {
+        const far = Math.hypot(x + w / 2 - cx, y + h / 2 - cy);
+        if (far > 26 || g2.canPlace(type, x, y, this.rot)) continue;
+        const sc = (d.site ? Math.min(1, g2.siteYield(type, x, y, this.rot)) * 14 : 0) - far;
+        if (sc > bs) {
+          bs = sc;
+          best2 = [x, y];
+        }
+      }
+      if (!best2) return;
+      this.view.focus({ x: best2[0], y: best2[1], w, h });
+      this.view.pan(0, this.mouse.y - innerHeight / 2);
+      best2 = this.view.px(best2[0] + w / 2, best2[1] + h / 2);
+    }
+    this.view.settle();
+    [this.mouse.x, this.mouse.y] = best2;
+  }
   select(b) {
     this.sel = b;
     this.view.mark(b);
@@ -15067,7 +15890,17 @@ var App = class {
     const a = b && (B7[b.type].aura?.r || B7[b.type].power?.r);
     this.view.ring(this.view.range2, b ? b.x + b.w / 2 : 0, b ? b.y + b.h / 2 : 0, a);
     $2("#side").scrollTop = 0;
+    if (b) this.ui.sheet = null;
     this.ui.render();
+    if (b && this.touch) this.clear(b);
+  }
+  // slide the map so the picked building is not under its own panel
+  clear(b) {
+    const r = $2("#side").getBoundingClientRect(), [x, y] = this.view.px(b.x + b.w / 2, b.y + b.h / 2), top = $2("#top").offsetHeight + 60;
+    if (!r.width) return;
+    if (r.left < 20 && r.width > innerWidth - 40) {
+      if (y > r.top - 40) this.view.pan(0, (top + r.top) / 2 - y);
+    } else if (x > r.left - 50 && y > r.top - 20 && y < r.bottom + 20) this.view.pan(r.left - 90 - x, 0);
   }
   try(err, okSound) {
     if (err && err !== "same") {
@@ -15142,7 +15975,9 @@ var App = class {
         const n = g2.buildings.filter((b) => B7[b.type].noise && Math.hypot(b.x - x, b.y - y) < 5).length;
         if (n) t2 = '<span class="warn">Noisy here</span>';
       }
+      this.good = err ? "" : "ok";
       this.showTip(t2);
+      this.hand?.();
     } else if (m.k === "road" || m.k === "raze") this.view.tile(at3[0], at3[1], true, m.k === "raze" ? 16747115 : 16765562);
     else if (m.k === "ext") {
       const e = EXTS.find((q) => q.id === m.id);
@@ -15155,7 +15990,9 @@ var App = class {
     }
   }
   showTip(h) {
+    this.note = h;
     const t2 = $2("#tip");
+    t2.classList.remove("pin");
     t2.hidden = !h;
     if (h) {
       t2.innerHTML = h;
@@ -15319,7 +16156,15 @@ var App = class {
       e.preventDefault();
       this.view.zoom(Math.exp(Math.sign(e.deltaY) * 0.14), e.clientX, e.clientY);
     }, { passive: false });
+    $2("#bar").addEventListener("wheel", (e) => {
+      const l = e.target.closest(".shelf");
+      if (l && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) l.scrollLeft += e.deltaY;
+    }, { passive: true });
     addEventListener("pointerdown", (e) => {
+      if (this.tipEl === "pin") {
+        $2("#tip").hidden = true;
+        this.tipEl = null;
+      }
       this.ui.lastDown = e.target;
       start();
       setVol({ music: this.opts.music, sfx: this.opts.sfx });
@@ -15328,7 +16173,18 @@ var App = class {
       const b = e.target.closest("[data-a]");
       if (b && !b.disabled) {
         this.do(b.dataset.a, b.dataset.v, e);
+        if (e.detail && !this.ui.modal && document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
         return;
+      }
+      const st = this.touch && e.target.closest(".st,.yr");
+      if (st) {
+        const tip = $2("#tip"), r = st.getBoundingClientRect();
+        tip.innerHTML = this.ui.tip(st.dataset.tip);
+        tip.hidden = false;
+        tip.classList.add("pin");
+        this.tipEl = "pin";
+        tip.style.left = Math.max(6, Math.min(innerWidth - tip.offsetWidth - 8, r.left)) + "px";
+        tip.style.top = r.bottom + 10 + "px";
       }
       if (e.target.id === "modal") this.ui.close();
     });
@@ -15365,6 +16221,7 @@ var App = class {
     addEventListener("keyup", (e) => this.keys.delete(e.key.toLowerCase()));
     addEventListener("blur", () => this.keys.clear());
     addEventListener("beforeunload", () => this.save());
+    addEventListener("km-update", () => this.ui.toast("A new version is ready. It loads the next time you open the game, or from the menu.", "good"));
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         this.save();
@@ -15400,6 +16257,7 @@ var App = class {
       e.preventDefault();
       return this.setSpeed(this.speed ? 0 : this.last);
     }
+    if (e.repeat && !"wasd".includes(k) && !k.startsWith("arrow")) return;
     const books = { r: "research", g: "goods", t: "trade", c: "council", v: "charts", k: "keepers", l: "legacy" };
     if (books[k] && [...document.querySelectorAll("#nav button")].some((b) => b.dataset.v === books[k])) {
       return this.ui.open(books[k]);
@@ -15489,6 +16347,27 @@ var App = class {
     }
     ui.open("cityidle", { key: has3, err });
   }
+  spare() {
+    if (this.spareM === void 0) this.spareM = this.meta(this.spareT ||= (() => {
+      try {
+        return localStorage.getItem("km-replaced");
+      } catch {
+        return null;
+      }
+    })());
+    return this.spareM;
+  }
+  keepSpare() {
+    if (!this.g.buildings.length || this.g.quiet) return;
+    const o = this.g.toJSON();
+    o.savedAt = Date.now();
+    this.spareT = JSON.stringify(o);
+    this.spareM = void 0;
+    try {
+      localStorage.setItem("km-replaced", this.spareT);
+    } catch {
+    }
+  }
   startCity(o) {
     const free = this.slots.find((s2) => !s2.meta && s2.id !== this.slot);
     if (this.hasCity) {
@@ -15545,6 +16424,8 @@ var App = class {
       case "undo":
         return this.try(g2.undo(), "click");
       case "goto": {
+        ui.sheet = null;
+        if (!v) ui.render();
         if (v) {
           const q = g2.byId.get(+v);
           if (q) {
@@ -15645,15 +16526,17 @@ var App = class {
       case "newgame":
       case "found": {
         const name = ($2("#cname")?.value || "").trim() || "Kindlemark", sd = parseInt($2("#cseed")?.value, 10), go = () => {
+          if (this.hasCity) this.keepSpare();
           const legacy = a === "found" ? g2.nextLegacy() : g2.buildings.length ? g2.legacy : void 0;
           this.adopt(new Game({ name, land: v, legacy, seed: sd > 0 ? sd : void 0, off: { ...this.extOff } }));
           ui.modal = null;
           $2("#modal").hidden = true;
           this.setSpeed(1);
           this.view.zoom(1);
+          if (!this.g.buildings.length) this.setMode({ k: "build", type: "hearth" });
         };
         if (!this.hasCity) return go();
-        return this.ask(a === "found" ? "Leave this city?" : "Start over in this slot?", a === "found" ? `You take ${g2.embersNow()} embers with you. ${g2.name} is replaced in this slot, so export it first if you want to visit.` : `${g2.name} is replaced. Export it first if you want to keep it.`, a === "found" ? "Carry the ember" : "Start over", go);
+        return this.ask(a === "found" ? "Leave this city?" : "Start over in this slot?", a === "found" ? `You take ${g2.embersNow()} embers with you. ${g2.name} is replaced in this slot, so export it first if you want to visit.` : `${g2.name} is replaced. The menu can bring back the last city you replaced.`, a === "found" ? "Carry the ember" : "Start over", go);
       }
       case "yes": {
         const f = this.yes;
@@ -15702,9 +16585,49 @@ var App = class {
       }
       case "saves":
         return window.desk?.openSaves();
+      case "sharesave": {
+        const f = new File([$2("#paste").value], `${g2.name.replace(/[^\w-]+/g, "_")}.json`, { type: "application/json" });
+        if (!navigator.canShare({ files: [f] })) return this.do("download");
+        return navigator.share({ files: [f] }).catch(() => {
+        });
+      }
+      case "unspare": {
+        const t2 = this.spareT;
+        if (!this.spare()) return;
+        return this.ask(`Bring back ${this.spare().name}?`, this.hasCity ? `It takes this slot. ${g2.name} is kept the same way, so you can swap back.` : "It takes this slot.", "Bring it back", () => {
+          const back = Game.load(t2);
+          this.keepSpare();
+          this.adopt(back);
+          this.save();
+        });
+      }
+      case "reload":
+        this.save();
+        return location.reload();
+      case "sheet":
+        this.select(null);
+        return ui.setSheet(v);
+      case "fold":
+        if (ui.phone) return;
+        ui.fold[v] = ui.fold[v] ? 0 : 1;
+        localStorage.setItem("km-fold", JSON.stringify(ui.fold));
+        return ui.render();
+      case "upall":
+        return this.do("up", v, { shiftKey: true });
+      case "homeall":
+        return this.do("homeup", v, { shiftKey: true });
+      case "prioall": {
+        for (const q of g2.buildings) if (q.type === b.type) q.prio = b.prio;
+        ui.toast("Set for all of them.", "good");
+        return ui.render();
+      }
       case "doimport":
         try {
-          this.adopt(Game.load($2("#paste").value.trim()));
+          {
+            const next2 = Game.load($2("#paste").value.trim());
+            this.keepSpare();
+            this.adopt(next2);
+          }
           ui.close();
           this.save();
           return ui.toast("Save imported.", "good");
@@ -15793,5 +16716,5 @@ window.__report = () => ({ time: app.g.time, pop: app.g.pop, buildings: app.g.bu
 if (Q.has("demo") || Q.has("test")) window.__app = app;
 app.boot().catch((e) => {
   console.error(e);
-  $2("#boot").innerHTML = "<p>Kindlemark could not start. Details are in data/app.log.</p>";
+  $2("#boot").innerHTML = "<p>Kindlemark could not start. Your saved cities are untouched. Reload to try again.</p>";
 });

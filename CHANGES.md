@@ -1,0 +1,20 @@
+# Changes made straight on the built game
+
+`game.js` here is the bundle, so these edits were made in it, not in `kindlemark-site-full/src`.
+Each source file starts with a `// ../kindlemark-site-full/src/...` line in the bundle.
+**Copy these into the source before the next build, or that build will undo them.**
+
+## 1. iPad, PC and phone pass, and Townsfolk
+
+New files (copy whole):
+- `src/ext/folk.js`, `src/ext/folk.view.js`: the Townsfolk expansion
+- `src/touch.js`: rewritten
+
+Edited:
+- `src/ext/index.js`, `src/ext/index.view.js`: register `folk`; expansions can add foods with `content.foods`
+- `src/ext/trials.js`: `folk` added to `OTHERS`, so trials stay base game only
+- `src/data.js`: Ilse and Hob also like the new workplaces
+- `src/ui.js`: phone layout, dock, folding panels, bulk buttons, touch wording, `first()` hook for expansions
+- `src/view.js`: `px()`, `settle()`, `held`
+- `src/main.js`: `offer()`, `clear()`, quiet catch-up after short breaks, the replaced city is kept, share a save, update notice
+- `style.css`, `index.html`, `offline.js`
