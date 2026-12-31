@@ -105,7 +105,8 @@ var init_data = __esm({
       ["raw", "Materials"],
       ["make", "Workshops"],
       ["move", "Storage"],
-      ["town", "Town"]
+      ["town", "Town"],
+      ["decor", "Decor"]
     ];
     forest = { [T.FOREST]: 1 };
     ore = (t2) => ({ t: { [t2]: 1 }, r: 3, need: 5 });
@@ -4128,7 +4129,7 @@ var init_trials = __esm({
     ({ MAP: N3, T: T4, BUILDINGS: B2, TECHS: TECHS2, FOODS: FOODS2 } = data_exports);
     EMBERS = [0, 1, 1, 2];
     MEDAL = ["No medal", "Bronze", "Silver", "Gold"];
-    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk"];
+    OTHERS = ["rails", "deep", "neighbours", "wild", "works", "folk", "street"];
     GATHER = ["forager", "fishery", "farm", "woodcutter", "forester", "quarry", "claypit", "coppermine", "tinmine", "ironmine", "coalmine"];
     TWISTS = {
       winters: { say: "Three winters a year: spring, then winter, winter, winter." },
@@ -5055,6 +5056,79 @@ var init_folk = __esm({
 var fkEnded = (st) => Object.keys(FK_FAMILIES).filter((k) => (st.fam[k]?.ch || 0) >= FK_FAMILIES[k].story.length);
 var fkBubbleAt = (b) => [(b.x + b.w / 2) * 32, b.y * 32 + 2];
 
+// ../kindlemark-site-full/src/ext/street.js
+var ST_IDS, street_default;
+var init_street = __esm({
+  "../kindlemark-site-full/src/ext/street.js"() {
+    init_data();
+    const d = (name, cost, desc, o = {}) => ({ name, cat: "decor", w: 1, h: 1, cost, time: 2, desc: `${desc} Homes within four tiles gain +1 happiness for each different kind of decoration, up to 6.`, ...o });
+    const buildings = {
+      st_flowers: d("Flower bed", { wood: 2, water: 2 }, "Whatever is in season."),
+      st_bench: d("Bench", { wood: 5 }, "Somebody is always on it."),
+      st_sign: d("Signpost", { wood: 4 }, "Points three ways, two of them right."),
+      st_hedge: d("Clipped hedge", { wood: 4, water: 4 }, "It was meant to be a swan."),
+      st_lamp: d("Street lamp", { wood: 6, clay: 4 }, "Lit at dusk, every dusk."),
+      st_pots: d("Painted pots", { pottery: 2, clay: 2 }, "No two the same."),
+      st_flags: d("Bunting pole", { wood: 6, clothes: 1 }, "Left up since the last festival."),
+      st_statue: d("Founder’s statue", { stone: 24, bronze: 2 }, "Nobody agrees who it is."),
+      st_pond: d("Lily pond", { stone: 20, water: 20 }, "Two ducks, by arrangement.", { w: 2, h: 2, time: 5 }),
+      st_fountain: d("Fountain", { stone: 40, bricks: 16, water: 20 }, "You can hear it from the next street.", { w: 2, h: 2, time: 8 }),
+      st_clock: d("Clock tower", { bricks: 24, iron: 6, glass: 4 }, "Four faces, nearly in step.", { time: 8 }),
+      st_glow: d("Glowglobe", { glass: 6, wire: 4 }, "Bottled lightning, set to gentle.")
+    };
+    ST_IDS = Object.keys(buildings);
+    // distinct kinds near a home, worked out again only when something is built or moved
+    const near = (g2, b) => {
+      if (b.stV === g2.version) return b.st_;
+      b.stV = g2.version;
+      const [cx, cy] = g2.center(b), kinds = /* @__PURE__ */ new Set();
+      for (const o of g2.buildings) if (BUILDINGS[o.type].cat === "decor" && o.build <= 0) {
+        const [x, y] = g2.center(o);
+        if (Math.hypot(x - cx, y - cy) <= 4.6) kinds.add(o.type);
+      }
+      return b.st_ = kinds.size;
+    };
+    const pretty = (g2) => g2.buildings.filter((b) => BUILDINGS[b.type].house && b.build <= 0 && near(g2, b) >= 4).length;
+    const kinds2 = (g2) => new Set(g2.buildings.filter((b) => BUILDINGS[b.type].cat === "decor").map((b) => b.type)).size;
+    street_default = {
+      id: "street",
+      name: "Street life",
+      blurb: "Benches, lamps, ponds and statues to make a street your own. A mix of them makes homes happier.",
+      content: {
+        buildings,
+        techs: {
+          st_garden: { era: 0, name: "Tidy corners", cost: 40, req: ["paths"], unlock: ["st_flowers", "st_bench", "st_sign", "st_hedge"], desc: "Decorations: flower beds, benches, signposts and hedges." },
+          st_craft: { era: 1, name: "Street crafts", cost: 200, req: ["st_garden", "pottery"], unlock: ["st_lamp", "st_pots", "st_pond", "st_flags"], desc: "Decorations: lamps, painted pots, ponds and bunting." },
+          st_square: { era: 2, name: "Town squares", cost: 1100, req: ["st_craft", "brickmaking"], unlock: ["st_statue", "st_fountain"], desc: "Decorations: statues and fountains." },
+          st_modern: { era: 4, name: "Bright streets", cost: 14e3, req: ["st_square", "glass"], unlock: ["st_clock"], desc: "Decoration: the clock tower." },
+          st_electric: { era: 5, name: "Glowglobes", cost: 5e4, req: ["st_modern", "sparkage"], unlock: ["st_glow"], desc: "Decoration: soft electric light." }
+        },
+        goals: [
+          { id: "st_one", text: "Make 2 homes proud", hint: "Put four different decorations within four tiles of a home.", give: { coins: 40 }, test: (g2) => [pretty(g2), 2], when: (g2) => !!g2.done.st_garden },
+          { id: "st_eight", text: "Put up 8 different decorations", give: { coins: 200 }, test: (g2) => [kinds2(g2), 8], when: (g2) => !!g2.done.st_craft },
+          { id: "st_ten", text: "Make 12 homes proud", give: { coins: 500 }, test: (g2) => [pretty(g2), 12], when: (g2) => !!g2.goalsDone.st_one }
+        ]
+      },
+      init: () => ({}),
+      home(g2, st, b, put) {
+        const n = Math.min(6, near(g2, b));
+        if (n) put(n, n > 3 ? "A pretty street" : "Something nice outside");
+      },
+      demo(g2) {
+        for (const k of ["st_garden", "st_craft", "st_square", "st_modern", "st_electric"]) g2.done[k] = 1;
+        g2.unlockCache = null;
+        const h = g2.buildings.find((b) => b.type === "hearth");
+        for (const type of ST_IDS) out: for (let r = 2; r < 14; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || g2.canPlace(type, h.x + dx, h.y + dy)) continue;
+          const q = g2.place(type, h.x + dx, h.y + dy, 0, true);
+          if (q.b) q.b.build = 0;
+          break out;
+        }
+      }
+    };
+  }
+});
+
 // ../kindlemark-site-full/src/ext/index.js
 var EXTS, MODKEYS, own;
 var init_ext = __esm({
@@ -5066,8 +5140,9 @@ var init_ext = __esm({
     init_wild();
     init_works();
     init_folk();
+    init_street();
     init_trials();
-    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, trials_default];
+    EXTS = [rails_default, deep_default, neighbours_default, wild_default, works_default, folk_default, street_default, trials_default];
     MODKEYS = [];
     own = (kind, id, e) => {
       if (id in kind) throw new Error(`Expansion ${e.id}: "${id}" already exists`);
@@ -5158,6 +5233,8 @@ var init_sim = __esm({
         this.flowT = 0;
         this.listeners = [];
         this.undoStack = [];
+        this.plans = [];
+        this.hist = [];
         this.x = {};
         for (const e of this.exts()) this.x[e.id] = e.init?.(this, o) || {};
         this.computeMods();
@@ -5386,6 +5463,59 @@ var init_sim = __esm({
         }
         this.emit("place", b);
         return { b };
+      }
+      /* ---------- plans: things to do as soon as the materials are in ---------- */
+      planCost(q) {
+        if (q.id) {
+          const b = this.byId.get(q.id);
+          return !b ? {} : q.k === "home" ? BUILDINGS3[BUILDINGS3[b.type].next]?.cost || {} : this.upCost(b);
+        }
+        return this.cost(q.type);
+      }
+      plan(q) {
+        if (this.plans.length >= 40) return "Forty plans is plenty. Finish some first.";
+        if (q.id) {
+          if (this.plans.some((o) => o.id === q.id)) return "same";
+        } else {
+          const err = this.canPlace(q.type, q.x, q.y, q.rot);
+          if (err) return err;
+          const [w, h] = this.size(BUILDINGS3[q.type], q.rot);
+          if (BUILDINGS3[q.type].unique && this.plans.some((o) => o.type === q.type)) return "That is already planned.";
+          if (this.planAt(q.x, q.y, w, h)) return "Something is planned here already.";
+        }
+        this.plans.push(q);
+        this.emit("plan", q);
+        return null;
+      }
+      planAt(x, y, w = 1, h = 1) {
+        return this.plans.find((o) => {
+          if (o.id) return false;
+          const [a, b] = this.size(BUILDINGS3[o.type], o.rot);
+          return o.x < x + w && o.x + a > x && o.y < y + h && o.y + b > y;
+        });
+      }
+      unplan(q) {
+        const i = this.plans.indexOf(q);
+        if (i >= 0) this.plans.splice(i, 1);
+        this.emit("plan", q);
+      }
+      tickPlans() {
+        for (const q of this.plans) {
+          if (q.id) {
+            const b = this.byId.get(q.id);
+            if (!b || (q.k === "home" ? !BUILDINGS3[b.type].next || b.type !== q.from : !this.canUp(b) || b.lvl !== q.lvl)) return this.unplan(q);
+            if (b.build > 0 || !this.canPay(this.planCost(q))) continue;
+            this.unplan(q);
+            if (q.k === "home") this.upgradeHome(q.id);
+            else this.upgrade(q.id);
+            return;
+          }
+          if (!this.canPay(this.cost(q.type))) continue;
+          const r = this.place(q.type, q.x, q.y, q.rot);
+          this.unplan(q);
+          this.say(r.err ? `${BUILDINGS3[q.type].name} could not go where you planned it. ${r.err}` : `Started on the ${BUILDINGS3[q.type].name.toLowerCase()} you planned.`, r.err ? "bad" : "good", r.b?.id);
+          return;
+        }
       }
       attach(b) {
         this.buildings.push(b);
@@ -5666,7 +5796,7 @@ var init_sim = __esm({
         const r = this.road[k];
         if (r) return r === 2 ? 0.33 : 0.5;
         const o = this.occ[k];
-        if (o) return o === a || o === b ? 1 : 3.5;
+        if (o) return o === a || o === b ? 1 : BUILDINGS3[this.byId.get(o)?.type]?.cat === "decor" ? 1.6 : 3.5;
         const t2 = this.terrain[k];
         return t2 === T5.WATER ? -1 : t2 === T5.FOREST ? 1.4 : SOLID.has(t2) ? 2.4 : t2 === T5.SAND ? 1.2 : 1;
       }
@@ -6230,6 +6360,12 @@ var init_sim = __esm({
         }
         this.streams();
         this.autoResearch();
+        if (this.plans.length && !this.still) this.tickPlans();
+        // one line a minute for the history charts; when it gets long, every other old line goes
+        if (!this.still && this.pop && this.time - (this.hist.at(-1)?.[0] ?? -99) >= 60) {
+          this.hist.push([Math.round(this.time), this.pop, Math.round(this.happy), Math.round(FOODS3.reduce((a, f) => a + this.stock(f), 0)), Math.round(this.coins), Math.round(this.kpRate)]);
+          if (this.hist.length > 240) this.hist = this.hist.filter((_, i, l) => i % 2 || i > l.length - 60);
+        }
         if (++this.flowT >= 10) {
           this.flowT = 0;
           for (const s2 of ["made", "used"]) {
@@ -6855,7 +6991,7 @@ var init_sim = __esm({
       /* ---------- saving ---------- */
       toJSON() {
         const o = {};
-        for (const k of ["v", "seed", "land", "name", "legacy", "time", "era", "coins", "nextId", "won", "ended", "done", "research", "rp", "queue", "kpTotal", "kpRate", "edicts", "orders", "prices", "tradeEarned", "contracts", "contractAt", "goalsDone", "edictEver", "specEver", "made", "hungry", "wintersOk", "eventAt", "buffs", "log", "peakPop", "relics", "relicPick", "voyages", "sites", "voyageCount", "keepers", "keeperAt", "options", "immig", "edits", "rates", "pop", "happy", "off", "x"]) o[k] = this[k];
+        for (const k of ["v", "seed", "land", "name", "legacy", "time", "era", "coins", "nextId", "won", "ended", "done", "research", "rp", "queue", "kpTotal", "kpRate", "edicts", "orders", "prices", "tradeEarned", "contracts", "contractAt", "goalsDone", "edictEver", "specEver", "made", "hungry", "wintersOk", "eventAt", "buffs", "log", "peakPop", "relics", "relicPick", "voyages", "sites", "voyageCount", "keepers", "keeperAt", "options", "immig", "edits", "rates", "pop", "happy", "off", "x", "plans", "hist"]) o[k] = this[k];
         if (this.xOff) o.x = { ...this.xOff, ...this.x };
         const r = [];
         for (let i = 0; i < this.road.length; i++) if (this.road[i]) r.push(i, this.road[i]);
@@ -6879,6 +7015,9 @@ var init_sim = __esm({
         for (const k in o.x || {}) if (g2.x[k]) Object.assign(g2.x[k], structuredClone(o.x[k]));
         else (g2.xOff ||= {})[k] = structuredClone(o.x[k]);
         g2.log ||= [];
+        g2.plans ||= [];
+        g2.hist ||= [];
+        g2.plans = g2.plans.filter((q) => q.id || BUILDINGS3[q.type]);
         g2.unlockCache = null;
         g2.computeMods();
         for (let i = 0; i < o.roads.length; i += 2) g2.road[o.roads[i]] = o.roads[i + 1];
@@ -13368,8 +13507,168 @@ var folk_view_default = {
   }
 };
 
+// ../kindlemark-site-full/src/ext/street.view.js
+init_street();
+// every 1 x 1 picture is 48 wide with its tile from x 8 to 40, and stands on b
+var stDuck = (p, x, y, flip) => p.stamp(x, y - 6, [".gg....", "kgg....", "ogg..w.", ".wbbbww", ".bbbbb.", "..bbb.."], { g: C.green[2], k: C.coal[0], o: C.gold[3], w: C.plaster[5], b: C.wood[4] }, flip);
+var stPedestal = (p, x, y, w, h) => p.wall("stone", x, y - h, w, h).rect(x - 2, y - h - 2, w + 4, 3, C.stone[4]).h_(x - 2, y - h - 2, w + 4, C.stone[5]).rect(x - 2, y - 3, w + 4, 3, C.stone[3]).h_(x - 2, y - 3, w + 4, C.stone[5]);
+var street_view_default = {
+  sprites: {
+    st_flowers: { up: 14, draw(p) {
+      const b = 46;
+      p.patch(24, b - 11, 15, 10, C.soil, 2).floor();
+      for (let i = 0; i < 12; i++) p.ball(10 + i * 2.5 | 0, b - 3 - (i % 2), 2, 2, C.stone, 2, 5);
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) {
+        const x = 12 + i * 4 + (r & 1) * 2, y = b - 8 - r * 5, c = [C.pink, C.gold, C.red, C.blue, C.plaster][(i + r * 2) % 5];
+        p.v_(x + 1, y, 4, C.leaf[2]).set(x, y + 2, C.leaf[3]).set(x + 2, y + 3, C.leaf[3]);
+        p.rect(x, y - 2, 3, 2, c[3]).set(x + 1, y - 3, c[4]).set(x, y - 2, c[5]).set(x + 1, y - 1, C.gold[4]);
+      }
+    } },
+    st_bench: { up: 14, draw(p) {
+      const b = 46;
+      p.patch(24, b - 6, 15, 6, C.sand, 3).floor();
+      for (const y of [18, 14]) p.rect(9, b - y, 30, 3, C.wood[4]).h_(9, b - y, 30, C.wood[5]).h_(9, b - y + 2, 30, C.wood[2]);
+      p.rect(8, b - 10, 32, 4, C.wood[4]).h_(8, b - 10, 32, C.wood[5]).h_(8, b - 7, 32, C.wood[1]);
+      for (const x of [11, 34]) p.rect(x, b - 19, 2, 9, C.metal[2]).rect(x, b - 6, 2, 5, C.metal[1]);
+      p.stamp(26, b - 15, ["b.....", "bb.ooo", ".oooo.", "..o.o."], { b: C.red[3], o: C.soil[4] });
+      p.rect(14, b - 13, 5, 3, C.red[3]).h_(14, b - 13, 5, C.red[4]).v_(16, b - 13, 3, C.gold[4]);
+    } },
+    st_sign: { up: 26, draw(p) {
+      const b = 58;
+      p.patch(24, b - 4, 10, 4, C.grass, 3).floor();
+      p.rect(22, b - 44, 4, 42, C.wood[3]).v_(22, b - 44, 42, C.wood[5]).v_(25, b - 44, 42, C.wood[1]).rect(21, b - 47, 6, 3, C.wood[4]).h_(21, b - 47, 6, C.wood[5]);
+      const arm = (y, dir, r) => {
+        for (let j = 0; j < 7; j++) {
+          const t2 = 3 - Math.abs(j - 3);
+          if (dir > 0) p.h_(20, y + j, 16 + t2, r[j === 0 ? 5 : j === 6 ? 2 : 4]);
+          else p.h_(12 - t2, y + j, 16 + t2, r[j === 0 ? 5 : j === 6 ? 2 : 4]);
+        }
+        for (let i = 0; i < 3; i++) p.h_((dir > 0 ? 23 : 14) + i * 4, y + 3, 3, C.wood[1]);
+      };
+      arm(b - 42, 1, C.plaster);
+      arm(b - 32, -1, C.sand);
+      arm(b - 22, 1, C.plaster);
+      p.bush(17, b - 3, 4, 3, C.leaf, C.gold[4]).bush(31, b - 3, 4, 3);
+    } },
+    st_hedge: { up: 24, draw(p) {
+      const b = 56;
+      p.patch(24, b - 4, 14, 4, C.grass, 3).floor();
+      p.ball(24, b - 9, 13, 9, C.leaf, 1, 4).ball(22, b - 19, 7, 6, C.leaf, 1, 4);
+      p.stamp(24, b - 41, ["..aaa...", ".aaaaa..", ".aabaaoo", "..aaa...", ".aaa....", ".aaa....", "aaaa....", "aaaa....", ".aaaa...", ".aaaaa..", "..aaaaa.", "..aaaaa."], { a: C.leaf[3], b: C.coal[0], o: C.leaf[5] });
+      for (let i = 0; i < 40; i++) {
+        const a = hash(i, 3, 2) * 6.28, d = Math.sqrt(hash(i, 4, 2)) * 0.9;
+        p.set(24 + Math.cos(a) * d * 12, b - 9 + Math.sin(a) * d * 8, C.leaf[i % 3 ? 1 : 5]);
+      }
+      p.bush(12, b - 12, 5, 5, C.leaf);
+    } },
+    st_lamp: { up: 34, draw(p) {
+      const b = 66;
+      p.patch(24, b - 4, 9, 4, C.stone, 3).floor();
+      p.rect(23, b - 46, 3, 44, C.metal[2]).v_(23, b - 46, 44, C.metal[4]).rect(20, b - 6, 9, 5, C.metal[2]).h_(20, b - 6, 9, C.metal[4]).rect(21, b - 26, 7, 2, C.metal[3]);
+      p.rect(19, b - 60, 11, 13, C.fire[4]).rect(21, b - 58, 7, 9, C.fire[5]).v_(19, b - 60, 13, C.metal[2]).v_(29, b - 60, 13, C.metal[1]).v_(24, b - 60, 13, C.metal[2]).h_(18, b - 47, 13, C.metal[3]);
+      p.glow(19, b - 60, 11, 13, C.fire[4]).glow(21, b - 58, 7, 9, C.fire[5]);
+      for (let i = 0; i < 5; i++) p.h_(18 + i, b - 61 - i, 13 - i * 2, C.metal[i ? 2 : 4]);
+      p.set(24, b - 67, C.gold[4]);
+      p.stamp(28, b - 40, ["..r.p", ".lrpl", "lgl.l", ".l..."], { r: C.red[3], p: C.pink[4], l: C.leaf[3], g: C.leaf[2] });
+      p.h_(26, b - 41, 7, C.metal[3]);
+    } },
+    st_pots: { up: 16, draw(p) {
+      const b = 48;
+      p.patch(24, b - 6, 15, 6, C.sand, 3).floor();
+      const pot = (x, w, h, r, r2, f) => {
+        for (let j = 0; j < h; j++) {
+          const half = Math.round(w * (0.62 + 0.38 * Math.sin(j / h * 2.9)));
+          for (let i = -half; i <= half; i++) p.set(x + i, b - 3 - h + j, (j > h * 0.35 && j < h * 0.6 ? r2 : r)[i < -half / 2 ? 4 : i < half / 2 ? 3 : 2]);
+        }
+        p.h_(x - w + 1, b - 4 - h, w * 2 - 1, r[5]);
+        p.bush(x, b - 8 - h, w, 4, C.leaf, f);
+      };
+      pot(15, 6, 13, C.brick, C.plaster, C.pink[4]);
+      pot(34, 5, 11, C.blue, C.gold, C.red[4]);
+      pot(25, 5, 8, C.teal, C.plaster, C.gold[4]);
+    } },
+    st_flags: { up: 34, frames: 4, fps: 5, draw(p, f) {
+      const b = 66;
+      p.patch(24, b - 4, 9, 4, C.soil, 3).floor();
+      p.rect(23, b - 60, 3, 58, C.wood[3]).v_(23, b - 60, 58, C.wood[5]).oval(24, b - 62, 2, 2, C.gold[4]);
+      for (const [ex, k] of [[4, 0], [44, 3]]) for (let i = 1; i < 6; i++) {
+        const t2 = i / 5.4, x = Math.round(24 + (ex - 24) * t2), y = Math.round(b - 58 + t2 * 22 + Math.sin(t2 * 3.1) * 8), r = [C.red, C.gold, C.teal, C.pink, C.blue][(i + k) % 5], s2 = Math.round(Math.sin(f * 1.57 + i));
+        p.h_(x - 2, y, 5, C.plaster[3]);
+        for (let j = 0; j < 5; j++) p.h_(x - 2 + (j >> 1) + (j > 2 ? s2 : 0), y + 1 + j, 5 - (j >> 1) * 2, r[j < 2 ? 4 : 3]);
+      }
+      p.barrel(28, b - 2);
+    } },
+    st_statue: { up: 34, draw(p) {
+      const b = 66, G = [C.teal[0], C.teal[1], C.teal[2], C.teal[3], C.teal[4], C.teal[5]];
+      p.patch(24, b - 5, 15, 5, C.stone, 3).floor();
+      stPedestal(p, 14, b - 1, 20, 17);
+      p.rect(19, b - 14, 10, 6, C.gold[2]).h_(19, b - 14, 10, C.gold[4]).h_(21, b - 11, 6, C.gold[0]);
+      p.stamp(15, b - 46, [".......aaaa.......", "......aabbbc......", "......ahhhbc......", "......abbbbc......", ".......abbc.......", ".....aabbbbcc.....", "....aabbbbbbcc....", "...aabbbbbbbbcc.ab", "...ab.abbbbbc.ccab", "...ab.abbbbbc..cbb", "...ab.abbbbbc...ab", "...bb.aabbbbc...ab", "..aab.aabbbcc...ab", "..aa..aabbbcc...ab", "......abbbbbc...ab", ".....aabbbbbc...ab", ".....aabbbbbcc..ab", ".....abbbcbbbc..ab", "....aabbbcbbbc..ab", "....aabbbcbbbcc.ab", "....abbbbcbbbbc.ab", "....abbbccbbbbc.ab", "...aabbbccbbbbccab", "...aabbbccbbbbccab", "...abbbbccbbbbbcab", "...aaabbccaabbbcab"], { a: G[4], b: G[3], c: G[1], h: G[1] });
+      p.set(28, b - 47, C.plaster[5]).stamp(26, b - 51, ["www..", "wwwwo", ".ww.."], { w: C.plaster[5], o: C.gold[3] });
+    } },
+    st_clock: { up: 60, frames: 2, fps: 1, draw(p, f) {
+      const b = 92;
+      p.patch(24, b - 5, 16, 5, C.stone, 3).floor();
+      p.wall("brick", 13, b - 62, 22, 60).v_(13, b - 62, 60, C.brick[4]).shade(31, b - 62, 4, 60, 1);
+      for (const y of [62, 40, 6]) p.rect(11, b - y, 26, 3, C.stone[4]).h_(11, b - y, 26, C.stone[5]).h_(11, b - y + 2, 26, C.stone[2]);
+      p.oval(24, b - 51, 8, 8, C.wood[1]).oval(24, b - 51, 7, 7, C.plaster[5]);
+      for (let j = -6; j <= 6; j++) p.glow(24 - Math.round(Math.sqrt(40 - j * j)), b - 51 + j, Math.round(Math.sqrt(40 - j * j)) * 2 + 1, 1, C.fire[4]);
+      for (let i = 0; i < 12; i++) p.set(24 + Math.round(Math.cos(i * 0.5236) * 6), b - 51 + Math.round(Math.sin(i * 0.5236) * 6), C.coal[1]);
+      p.line(24, b - 51, 24, b - 56, C.coal[0]).line(24, b - 51, 27 + f, b - 50, C.red[2]);
+      p.arch(20, b - 33, 9, 12, C.blue[1]).glow(20, b - 29, 9, 8, C.fire[3]);
+      p.door(20, b - 17, 8, 12, C.teal);
+      for (let j = 0; j < 20; j++) p.h_(24 - (j * 0.7 | 0) - 1, b - 82 + j, (j * 0.7 | 0) * 2 + 3, C.slate[j % 5 === 4 ? 1 : 3]).h_(24 - (j * 0.7 | 0) - 1, b - 82 + j, (j * 0.7 | 0) + 1, C.slate[j % 5 === 4 ? 2 : 4]);
+      p.v_(24, b - 90, 9, C.gold[3]).stamp(24, b - 90, ["ggg.", "gggg", "ggg."], { g: C.gold[4] });
+    } },
+    st_glow: { up: 34, frames: 4, fps: 4, draw(p, f) {
+      const b = 66, k = [0, 1, 2, 1][f];
+      p.patch(24, b - 4, 11, 4, C.stone, 3).floor();
+      p.rect(19, b - 9, 11, 8, C.metal[2]).h_(19, b - 9, 11, C.metal[4]).rect(23, b - 28, 3, 20, C.metal[3]).v_(23, b - 28, 20, C.metal[5]);
+      p.line(19, b - 24, 23, b - 18, C.autumn[3]).line(29, b - 24, 25, b - 18, C.autumn[3]).rect(18, b - 31, 13, 3, C.metal[3]).h_(18, b - 31, 13, C.metal[5]);
+      p.ball(24, b - 43, 12, 12, C.ice, 2, 5).oval(24, b - 43, 6 + k, 6 + k, C.ice[5]).oval(24, b - 43, 3, 3 + k, C.plaster[5]).set(19, b - 50, C.plaster[5]);
+      for (const [r, c] of [[11, C.ice[3]], [8, C.ice[4]], [5, C.ice[5]]]) for (let j = -r; j <= r; j++) {
+        const w = Math.round(Math.sqrt(r * r - j * j));
+        p.glow(24 - w, b - 43 + j, w * 2 + 1, 1, c);
+      }
+    } },
+    st_pond: { up: 10, frames: 4, fps: 2, draw(p, f) {
+      const b = 74;
+      p.patch(40, b - 31, 33, 29, C.grass, 3).floor();
+      p.oval(40, b - 31, 29, 24, C.sand[3]).oval(40, b - 31, 27, 22, C.water[1]).oval(40, b - 30, 26, 20, C.water[2]).oval(39, b - 32, 22, 15, C.water[3]);
+      for (let i = 0; i < 26; i++) {
+        const a = i / 26 * 6.283;
+        p.ball(Math.round(40 + Math.cos(a) * 29), Math.round(b - 31 + Math.sin(a) * 24), 3, 2, C.stone, 2, 5);
+      }
+      for (const [x, y] of [[28, 24], [50, 40], [56, 28], [34, 44]]) p.oval(x, b - y, 4, 2, C.leaf[3]).h_(x - 3, b - y - 1, 5, C.leaf[4]).set(x + 2, b - y, C.water[2]);
+      for (const [x, y, c] of [[50, 42, C.pink], [28, 26, C.plaster]]) p.stamp(x - 2, b - y - 2, ["..a..", "aabaa", ".aaa."], { a: c[4], b: C.gold[4] });
+      const o = [0, 1, 2, 1][f];
+      p.h_(22 + o, b - 36, 6, C.water[5]).h_(44 - o, b - 21, 7, C.water[5]).h_(40 + o, b - 45, 4, C.water[5]);
+      stDuck(p, 33 + o, b - 30);
+      stDuck(p, 43 + o, b - 25);
+      for (const x of [62, 65, 68]) p.v_(x, b - 24 - (x % 4), 16, C.leaf[2]).rect(x, b - 28 - (x % 4), 2, 5, C.wood[2]);
+    } },
+    st_fountain: { up: 26, frames: 4, fps: 6, draw(p, f) {
+      const b = 90;
+      p.oval(40, b - 26, 33, 24, C.stone[2]).cobble(12, b - 42, 56, 34).floor();
+      p.oval(40, b - 20, 29, 17, C.stone[2]).oval(40, b - 25, 29, 17, C.stone[4]).oval(40, b - 26, 26, 14, C.water[2]).oval(40, b - 27, 23, 11, C.water[3]);
+      p.rect(37, b - 48, 7, 24, C.stone[3]).v_(37, b - 48, 24, C.stone[5]).v_(43, b - 48, 24, C.stone[1]);
+      p.oval(40, b - 47, 14, 6, C.stone[2]).oval(40, b - 49, 14, 5, C.stone[4]).oval(40, b - 50, 11, 3, C.water[4]);
+      p.rect(38, b - 62, 5, 13, C.stone[4]).v_(38, b - 62, 13, C.stone[5]).oval(40, b - 63, 5, 2, C.stone[5]);
+      for (let i = 0; i < 9; i++) for (const s2 of [-1, 1]) {
+        const t2 = ((i + f / 4) % 9) / 9;
+        p.rect(40 + s2 * Math.round(1 + t2 * 10), b - 74 + Math.round(t2 * t2 * 26 - Math.sin(t2 * 3.1) * 3), 1, 2, C.water[i % 2 ? 5 : 4]);
+        p.v_(40 + s2 * (12 + (i % 3)), b - 46 + ((i * 3 + f * 2) % 20), 2, C.water[5]);
+      }
+      p.v_(40, b - 76, 13, C.water[5]).v_(41, b - 74, 11, C.water[4]);
+      const o = f & 1;
+      p.h_(24 + o, b - 22, 7, C.water[5]).h_(50 - o, b - 24, 6, C.water[5]);
+      p.bush(9, b - 6, 5, 4, C.leaf, C.pink[3]).bush(71, b - 6, 5, 4, C.leaf, C.gold[4]);
+    } }
+  }
+};
+
 // ../kindlemark-site-full/src/ext/index.view.js
-var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, trials: trials_view_default };
+var VIEWS = { rails: rails_view_default, deep: deep_view_default, neighbours: neighbours_view_default, wild: wild_view_default, works: works_view_default, folk: folk_view_default, street: street_view_default, trials: trials_view_default };
 
 // ../kindlemark-site-full/src/view.js
 var { MAP: N8, T: T6, BUILDINGS: BUILDINGS4, TICK: TICK4 } = data_exports;
@@ -14426,6 +14725,16 @@ var View = class {
         for (let i = 0; i < n; i++) dot((x + (u - x) * (i + this.clock * 2 % 1) / n) * TILE, (y + (v - y) * (i + this.clock * 2 % 1) / n) * TILE, 2, 2);
       }
     }
+    for (const q of this.g.plans) if (!q.id) {
+      const [w, h] = this.g.size(BUILDINGS4[q.type], q.rot), s2 = this.spr({ type: q.type, w, h, x: q.x, y: q.y });
+      if (q.x * TILE > L + this.W || q.y * TILE > Tp + this.H + 60 || (q.x + w) * TILE < L || (q.y + h) * TILE < Tp) continue;
+      c.fillStyle = "rgba(120,200,240,.3)";
+      c.fillRect(q.x * TILE - L, q.y * TILE - Tp, w * TILE, h * TILE);
+      c.globalAlpha = 0.45;
+      c.drawImage(s2.c[0], q.x * TILE - 8 - L, q.y * TILE - s2.up - Tp);
+      c.globalAlpha = 1;
+      box(q.x * TILE + 1, q.y * TILE + 1, w * TILE - 2, h * TILE - 2, css(C.water[5]));
+    }
     if (this.tl) {
       const [x, y, col] = this.tl;
       box(x * TILE, y * TILE, TILE, TILE, "#" + (col ?? 16777215).toString(16).padStart(6, "0"));
@@ -14790,8 +15099,11 @@ var UI = class {
     const head2 = (id, l, n) => `<button class="fold" data-a="fold" data-v="${id}" aria-expanded="${!this.fold[id]}"><h3>${l}${this.fold[id] && n ? ` <span class="mute">${n}</span>` : ""}</h3><i></i></button>`;
     this.set("#left", `<div class="slate">${head2("goals", "Goals", goals2.length)}${this.fold.goals && !this.phone ? "" : goals2.map((q) => {
       const [a, b] = g2.goalProgress(q);
-      return `<div class="goal">${esc(q.text)}${b > 1 ? ` <span class="mute">${num2(a)}/${num2(b)}</span>${bar(a / b)}` : ""}${q.hint ? `<small>${esc(this.say(q.hint))}</small>` : ""}</div>`;
-    }).join("") || "Every goal is done."}</div>${r}${adv.length ? `<div class="slate">${head2("adv", "What needs you", adv.length)}${this.fold.adv && !this.phone ? "" : adv.map((a) => btn("goto", a.b || "", esc(a.text), `adv s${a.sev}`)).join("")}</div>` : ""}`);
+      return `<div class="goal">${esc(q.text)}${b > 1 ? ` <span class="mute">${num2(Math.min(a, b))}/${num2(b)}</span>${bar(a / b)}` : ""}${q.hint ? `<small>${esc(this.say(q.hint))}</small>` : ""}</div>`;
+    }).join("") || "Every goal is done."}</div>${r}${g2.plans.length ? `<button class="slate rs plan" data-a="open" data-v="plans"><b>${g2.plans.length} planned</b><small class="mute">${esc((() => {
+      const q = g2.plans[0], m = g2.missing(g2.planCost(q))[0], n2 = q.id ? B4[g2.byId.get(q.id)?.type]?.name || "" : B4[q.type].name;
+      return m ? `${n2} is short of ${num2(m[1])} ${m[0] === "coins" ? "coins" : G3[m[0]].name.toLowerCase()}` : `${n2} is next`;
+    })())}</small></button>` : ""}${adv.length ? `<div class="slate">${head2("adv", "What needs you", adv.length)}${this.fold.adv && !this.phone ? "" : adv.map((a) => btn("goto", a.b || "", esc(a.text), `adv s${a.sev}`)).join("")}</div>` : ""}`);
   }
   shelf() {
     const g2 = this.g, m = this.app.mode, all = BCATS.map(([id, l]) => [id, l, Object.keys(B4).filter((k) => B4[k].cat === id && g2.unlocked(k) && !(k === "hearth" && g2.buildings.length) && !(B4[k].house && k !== "tent" && k !== "hearth"))]).filter(([id, , l]) => l.length || id === "move" && g2.roadLevel());
@@ -14831,7 +15143,7 @@ var UI = class {
     if (d.house) {
       h += `<section><div class="row"><h3 class="grow">Happiness</h3><b>${Math.round(b.hap)}%</b></div>${bar(b.hap / 100, b.hap < 40 ? "b" : "m")}<div class="fx" style="margin-top:7px"><span class="mute">What people expect</span><span class="mute">${36 - 6 * Math.max(0, ["tent", "cottage", "townhouse", "apartment", "dome"].indexOf(b.type))}</span>${(b.why || []).map(([n, t2]) => `<span>${esc(t2)}</span><span class="${n > 0 ? "good" : "bad"}">${n > 0 ? "+" : "−"}${Math.abs(n)}</span>`).join("")}</div></section>`;
       const nx = d.next;
-      if (nx) h += `<section>${g2.unlocked(nx) ? btn("homeup", b.id, `Rebuild as ${B4[nx].name}`, "go", g2.canPay(B4[nx].cost) && b.build <= 0 ? "" : "disabled") + `<p style="margin-top:6px">${this.cost(B4[nx].cost)}</p><p class="mute">Room for ${B4[nx].house.cap}. Wants ${B4[nx].house.needs.map((k) => G3[k].name.toLowerCase()).join(", ")}.</p>${many ? btn("homeall", b.id, `Rebuild every ${esc(d.name.toLowerCase().replace(/s$/, ""))} you can afford`, "wideb", g2.canPay(B4[nx].cost) ? "" : "disabled") : ""}` : `<span class="mute">Research ${B4[nx].name} to rebuild this as something better.</span>`}</section>`;
+      if (nx) h += `<section>${g2.unlocked(nx) ? btn("homeup", b.id, `Rebuild as ${B4[nx].name}`, "go", g2.canPay(B4[nx].cost) && b.build <= 0 ? "" : "disabled") + `<p style="margin-top:6px">${this.cost(B4[nx].cost)}</p>${g2.canPay(B4[nx].cost) || b.build > 0 ? "" : this.later("planhome", b)}<p class="mute">Room for ${B4[nx].house.cap}. Wants ${B4[nx].house.needs.map((k) => G3[k].name.toLowerCase()).join(", ")}.</p>${many ? btn("homeall", b.id, `Rebuild every ${esc(d.name.toLowerCase().replace(/s$/, ""))} you can afford`, "wideb", g2.canPay(B4[nx].cost) ? "" : "disabled") : ""}` : `<span class="mute">Research ${B4[nx].name} to rebuild this as something better.</span>`}</section>`;
     }
     if (d.cycle && b.build <= 0) {
       const per = (n) => num2(n * 60 * (b.r || 0) / d.cycle), th = b.spec === "thrift";
@@ -14847,7 +15159,7 @@ var UI = class {
     if (b.lvl >= 3 && d.workers) h += `<section><h3>Specialty</h3><div class="menu">${Object.keys(SPECS).map((k) => btn("spec", k, `<b>${SPECS[k].name}</b>: ${SPECS[k].desc}`, b.spec === k ? "on" : "", 'style="text-align:left"')).join("")}</div></section>`;
     if (g2.canUp(b) && b.build <= 0) {
       const c = g2.upCost(b);
-      h += `<section>${btn("up", b.id, `Upgrade to level ${b.lvl + 1}`, "go", g2.canPay(c) ? "" : "disabled")}<p style="margin-top:6px">${this.cost(c)}</p><p class="mute">${d.cycle ? `Work speed +${Math.round(0.25 / (1 + 0.25 * (b.lvl - 1)) * 100)}%, room +35%` : d.trade ? "Trades 50% faster" : d.only?.length === 0 ? "Room +35%" : "Room +35%, more carriers"}.${b.lvl === 2 && d.workers ? " Level 3 lets you pick a specialty." : ""}</p>${many && same.some((q) => q !== b && g2.canUp(q) && q.lvl <= b.lvl) ? btn("upall", b.id, "Upgrade every one you can afford", "wideb", g2.canPay(c) ? "" : "disabled") : ""}</section>`;
+      h += `<section>${btn("up", b.id, `Upgrade to level ${b.lvl + 1}`, "go", g2.canPay(c) ? "" : "disabled")}<p style="margin-top:6px">${this.cost(c)}</p>${g2.canPay(c) ? "" : this.later("planup", b)}<p class="mute">${d.cycle ? `Work speed +${Math.round(0.25 / (1 + 0.25 * (b.lvl - 1)) * 100)}%, room +35%` : d.trade ? "Trades 50% faster" : d.only?.length === 0 ? "Room +35%" : "Room +35%, more carriers"}.${b.lvl === 2 && d.workers ? " Level 3 lets you pick a specialty." : ""}</p>${many && same.some((q) => q !== b && g2.canUp(q) && q.lvl <= b.lvl) ? btn("upall", b.id, "Upgrade every one you can afford", "wideb", g2.canPay(c) ? "" : "disabled") : ""}</section>`;
     }
     h += `<section class="acts"><div class="act">${btn("move", b.id, "Move")}${b.type === "hearth" || d.unique ? "" : btn("copy", b.type, "Copy")}${btn("rot", b.id, "Centre")}${b.type === "hearth" ? "" : btn("del", b.id, "Remove", "danger")}</div><p class="mute" style="margin-top:7px">Moving is free and keeps everything. Removing refunds all of it.</p></section>`;
     this.set(e, h);
@@ -14857,6 +15169,53 @@ var UI = class {
         if (q.target.dataset.why !== void 0) this.why = q.target.open;
       }, true);
     }
+  }
+  later(a, b) {
+    const on2 = this.g.plans.some((q) => q.id === b.id);
+    return btn(a, b.id, on2 ? "Planned. Tap to cancel" : "Do it when the materials are in", "wideb" + (on2 ? " on" : ""));
+  }
+  m_plans() {
+    const g2 = this.g;
+    return this.book("Plans", g2.plans.length ? `<p class="mute" style="margin-bottom:10px">Each starts by itself as soon as the city can pay for it.</p><div class="menu">${g2.plans.map((q, i) => {
+      const b = q.id && g2.byId.get(q.id), t2 = b ? b.type : q.type, m = g2.missing(g2.planCost(q));
+      return `<div class="slot">${this.bi(t2).replace('alt=""', 'alt="" style="width:46px;height:42px;object-fit:contain"')}<div class="grow"><b>${esc(B4[t2]?.name || "")}</b> <span class="mute">${q.k === "home" ? "rebuild" : q.k === "up" ? `level ${q.lvl + 1}` : "new"}</span><br>${m.length ? `Short of ${this.cost(Object.fromEntries(m))}` : '<span class="good">Next</span>'}</div>${btn("unplan", i, "Cancel")}</div>`;
+    }).join("")}</div>` : '<p>No plans. Place something you cannot afford yet, and it waits here until you can.</p>', { sm: 1 });
+  }
+  tabs(cur) {
+    return `<span class="seg">${[["", "Stock"], ["work", "Workplaces"], ["hist", "History"]].map(([k, l]) => btn("tab", k, l, (cur || "") === k ? "on" : "")).join("")}</span>`;
+  }
+  // every kind of workplace at a glance
+  work() {
+    const g2 = this.g, by = {};
+    for (const b of g2.buildings) if (B4[b.type].workers) (by[b.type] ||= []).push(b);
+    const rows = Object.keys(B4).filter((k) => by[k]).map((k) => {
+      const l = by[k], d = B4[k], run = l.filter((b) => b.build <= 0), eff = d.cycle && run.length ? run.reduce((a, b) => a + b.eff, 0) / run.length : null, staff = l.reduce((a, b) => a + (b.staff || 0), 0), w = [...run].sort((a, b) => a.eff - b.eff)[0], [sv, why] = w ? g2.explain(w) : ["build", "Being built."];
+      return { k, eff: eff ?? 2, h: `<tr data-a="worst" data-v="${k}" class="tap"><td>${this.bi(k).replace('alt=""', 'alt="" class="ti"')} ${esc(d.name)}</td><td>${l.length}</td><td>${(l.reduce((a, b) => a + b.lvl, 0) / l.length).toFixed(1)}</td><td class="${staff < l.length * d.workers ? "warn" : ""}">${staff}/${l.length * d.workers}</td><td class="${eff === null ? "mute" : eff < 0.5 ? "bad" : eff > 0.85 ? "good" : ""}">${eff === null ? "" : Math.round(eff * 100) + "%"}</td><td class="why ${sv === "bad" ? "bad" : sv === "warn" ? "warn" : "mute"}">${esc(this.say(why))}</td></tr>` };
+    }).sort((a, b) => a.eff - b.eff);
+    return rows.length ? `<table><thead><tr><th>Least busy first</th><th>Have</th><th>Level</th><th>Workers</th><th>Busy</th><th style="text-align:left">Slowest one</th></tr></thead><tbody>${rows.map((r) => r.h).join("")}</tbody></table>` : "<p>No workplaces yet.</p>";
+  }
+  hist() {
+    const l = this.g.hist;
+    if (l.length < 3) return '<p>The city keeps one line a minute from now on. Come back in a few minutes.</p>';
+    const t0 = l[0][0], t1 = l.at(-1)[0], one = (i, name, color, unit = "", min0 = true) => {
+      const v = l.map((q) => q[i]), hi = Math.max(...v, 1), lo = min0 ? 0 : Math.min(...v), X = (t2) => ((t2 - t0) / Math.max(1, t1 - t0) * 300).toFixed(1), Y = (n) => (74 - (n - lo) / Math.max(1, hi - lo) * 66).toFixed(1), pts = l.map((q) => `${X(q[0])},${Y(q[i])}`).join(" ");
+      let yr = "";
+      for (let y = Math.ceil(t0 / (SEASON * 4)) * SEASON * 4; y < t1; y += SEASON * 4 * Math.max(1, Math.round((t1 - t0) / (SEASON * 40)))) yr += `<path d="M${X(y)} 4V78" stroke="#3a6a74" stroke-width="1" stroke-dasharray="2 3"/>`;
+      return `<div class="card"><div class="row"><b class="grow">${name}</b><span>${num2(v.at(-1))}${unit}</span></div><svg viewBox="0 0 300 80" preserveAspectRatio="none" class="graph" role="img" aria-label="${name}, from ${num2(v[0])} to ${num2(v.at(-1))}">${yr}<path d="M0 74H300" stroke="#3a6a74"/><polygon points="0,74 ${pts} 300,74" fill="${color}" opacity=".18"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><small class="mute">Highest ${num2(hi)}${unit}</small></div>`;
+    };
+    return `<p class="mute" style="margin-bottom:10px">The last ${span(t1 - t0)} of city time. Dotted lines mark new years.</p><div class="cards">${one(1, "People", "#ffb347")}${one(2, "Happiness", "#a6d46b", "%")}${one(3, "Food in store", "#ff8a6b")}${one(4, "Coins", "#ffd966")}${one(5, "Knowledge a minute", "#8fd3ea")}</div>`;
+  }
+  // one good: who makes it, who wants it
+  m_good(k) {
+    const g2 = this.g, d = G3[k], on2 = (t2) => !(B4[t2].ext && g2.off[B4[t2].ext]), n = (t2) => g2.buildings.filter((b) => b.type === t2).length, need = (t2) => Object.keys(TECHS4).find((q) => TECHS4[q].unlock?.includes(t2)), row2 = (t2, txt) => {
+      const u = g2.unlocked(t2), q = need(t2), c = n(t2);
+      return `<div class="slot">${this.bi(t2).replace('alt=""', 'alt="" class="ti big"')}<div class="grow"><b>${esc(B4[t2].name)}</b> <span class="mute">${c ? `you have ${c}` : u ? "none yet" : ""}</span><br>${txt}</div>${c ? btn("worst", t2, "Show") : u ? btn("build", t2, "Build", "go") : q ? btn("study", q, g2.research === q ? "Studying" : `Study ${esc(TECHS4[q].name)}`, "", g2.research === q ? "disabled" : "") : ""}</div>`;
+    }, gs = (o) => Object.keys(o).map((x) => `${this.gi(x)}${o[x]}`).join(" ");
+    const mk = Object.keys(B4).filter((t2) => on2(t2) && B4[t2].out?.[k]).map((t2) => row2(t2, `${Object.keys(B4[t2].in || {}).length ? `${gs(B4[t2].in)} become ` : ""}${gs(B4[t2].out)} every ${B4[t2].cycle} s`));
+    const us = Object.keys(B4).filter((t2) => on2(t2) && B4[t2].in?.[k]).map((t2) => row2(t2, `Uses ${this.gi(k)}${B4[t2].in[k]} every ${B4[t2].cycle} s${B4[t2].out ? ` to make ${gs(B4[t2].out)}` : B4[t2].kp ? ` to make ${this.spark()}${B4[t2].kp}` : ""}`));
+    const homes = Object.keys(B4).filter((t2) => B4[t2].house?.needs.includes(k)).map((t2) => B4[t2].name.toLowerCase()), built = Object.keys(B4).filter((t2) => on2(t2) && g2.unlocked(t2) && B4[t2].cost?.[k]).map((t2) => B4[t2].name.toLowerCase());
+    const extra = [FOODS4.includes(k) && "Every home eats it. Each extra kind of food makes homes happier.", k === "water" && "Every home drinks it.", k === "wood" && "Homes burn it in winter.", homes.length && `Wanted in: ${homes.join(", ")}.`, d.cat === "tool" && "Carried to workplaces that use tools, where it speeds up the work.", built.length && `Needed to build: ${built.slice(0, 12).join(", ")}${built.length > 12 ? " and more" : ""}.`].filter(Boolean);
+    return this.book(d.name, `<div class="two"><div class="menu"><h3>Made by</h3>${mk.join("") || '<p class="mute">Not made in workshops. It comes from trade, voyages or expansions.</p>'}</div><div class="menu"><h3>Used by</h3>${us.join("")}${extra.map((x) => `<p>${esc(x)}</p>`).join("") || (us.length ? "" : '<p class="mute">Nothing uses it but trade.</p>')}</div></div>`, { side: `<span>${this.gi(k)} <b>${num2(g2.stock(k))}</b> in store, <span class="${(g2.rates.made[k] || 0) >= (g2.rates.used[k] || 0) ? "good" : "bad"}">${num2((g2.rates.made[k] || 0) - (g2.rates.used[k] || 0))} a minute</span></span>${btn("open", "goods", "All goods")}` });
   }
   eventCard() {
     const g2 = this.g, e = $("#event");
@@ -14899,7 +15258,7 @@ var UI = class {
       return;
     }
     this.sheet = null;
-    this.modal = { name, arg, live: ["research", "goods", "trade", "council", "charts", "keepers", "legacy"].includes(name) || EXTS.some((e) => e.id === name) };
+    this.modal = { name, arg, live: ["plans", "good", "research", "goods", "trade", "council", "charts", "keepers", "legacy"].includes(name) || EXTS.some((e) => e.id === name) };
     $("#modal").hidden = false;
     this.html.delete($("#modal"));
     this.paintModal();
@@ -14934,16 +15293,17 @@ var UI = class {
     }).join("");
     return this.book("Research", `<div class="tree">${cols}</div>`, { side: `<span class="mute">${this.spark()} ${num2(g2.kpRate)} a minute. ${this.app.touch ? "Tap" : "Click"} anything to study it; what it needs is queued first.</span>` });
   }
-  m_goods() {
+  m_goods(tab) {
+    if (tab === "work" || tab === "hist") return this.book("Goods", this[tab](), { side: this.tabs(tab) });
     const g2 = this.g, s2 = g2.stocks(), rows = Object.keys(CATS).map((c) => {
       const l = GOOD_IDS.filter((k) => G3[k].cat === c && (g2.made[k] || s2[k] >= 1));
       if (!l.length) return "";
       return `<tr class="cat"><td colspan="6">${CATS[c]}</td></tr>${l.map((k) => {
         const m = g2.rates.made[k] || 0, u = g2.rates.used[k] || 0, n = m - u, h = s2[k] || 0;
-        return `<tr><td>${this.gi(k)} ${G3[k].name}</td><td>${num2(Math.floor(h))}</td><td>${num2(m)}</td><td>${num2(u)}</td><td class="${n < -0.05 ? "bad" : n > 0.05 ? "good" : ""}">${n > 0 ? "+" : ""}${num2(n)}</td><td class="mute">${n < -0.5 && h > 0 ? `gone in ${span(h / -n * 60)}` : ""}</td></tr>`;
+        return `<tr data-a="good" data-v="${k}" class="tap"><td>${this.gi(k)} ${G3[k].name}</td><td>${num2(Math.floor(h))}</td><td>${num2(m)}</td><td>${num2(u)}</td><td class="${n < -0.05 ? "bad" : n > 0.05 ? "good" : ""}">${n > 0 ? "+" : ""}${num2(n)}</td><td class="mute">${n < -0.5 && h > 0 ? `gone in ${span(h / -n * 60)}` : ""}</td></tr>`;
       }).join("")}`;
     }).join("");
-    return this.book("Goods", `<table><thead><tr><th>Per minute, averaged</th><th>In store</th><th>Made</th><th>Used</th><th>Net</th><th></th></tr></thead><tbody>${rows}</tbody></table>`);
+    return this.book("Goods", `<table><thead><tr><th>Per minute, averaged</th><th>In store</th><th>Made</th><th>Used</th><th>Net</th><th></th></tr></thead><tbody>${rows}</tbody></table>`, { side: this.tabs() });
   }
   m_trade() {
     const g2 = this.g, posts = g2.buildings.filter((b) => b.type === "tradepost" && b.build <= 0).length, l = GOOD_IDS.filter((k) => k !== "water" && (g2.made[k] || g2.stock(k) >= 1 || g2.orders[k] || GOODS[k].price < 30));
@@ -15047,7 +15407,12 @@ var season2 = 0;
 var night = 0;
 var SCALE = [[0, 2, 4, 7, 9], [0, 2, 4, 7, 11], [0, 3, 5, 7, 10], [0, 2, 3, 7, 8]];
 function start() {
-  if (mute || on) return;
+  if (mute) return;
+  if (on) {
+    if (ctx.state !== "running") ctx.resume?.().catch(() => {
+    });
+    return;
+  }
   try {
     ctx = new AudioContext();
   } catch {
@@ -15161,7 +15526,7 @@ function touch(app2, IDLE2) {
     let h;
     if (place) {
       const cost = m.k === "build" && Object.keys(d.cost).length ? ui.cost(d.cost) : "", turn = d.w !== d.h;
-      h = `<div class="what"><b>${m.k === "move" ? "Move " : ""}${esc(d.name)}</b>${cost}${m.k === "build" && !d.unique ? '<button data-h="info" class="q" aria-label="What it does">?</button>' : ""}</div><div class="tip2">${app2.note || (d.desc && m.k === "build" ? `<span class="mute">${esc(d.desc)}</span>` : '<span class="mute">Drag anywhere to move it.</span>')}</div>${more2 ? `<div class="more">${ui.tip(`b:${m.type}`)}</div>` : ""}<div class="go2"><button data-h="done">Cancel</button>${turn ? '<button data-h="turn">Turn</button>' : ""}${m.k === "build" && !d.unique ? `<button data-h="more" ${app2.good ? "" : "disabled"}>Place more</button>` : ""}<button class="go" data-h="place" ${app2.good ? "" : "disabled"}>${m.k === "move" ? "Move here" : "Place"}</button></div>`;
+      h = `<div class="what"><b>${m.k === "move" ? "Move " : ""}${esc(d.name)}</b>${cost}${m.k === "build" && !d.unique ? '<button data-h="info" class="q" aria-label="What it does">?</button>' : ""}</div><div class="tip2">${app2.note || (d.desc && m.k === "build" ? `<span class="mute">${esc(d.desc)}</span>` : '<span class="mute">Drag anywhere to move it.</span>')}</div>${more2 ? `<div class="more">${ui.tip(`b:${m.type}`)}</div>` : ""}<div class="go2"><button data-h="done">Cancel</button>${turn ? '<button data-h="turn">Turn</button>' : ""}${m.k === "build" && !d.unique ? `<button data-h="more" ${app2.good ? "" : "disabled"}>Place more</button>` : ""}<button class="go" data-h="place" ${app2.good ? "" : "disabled"}>${m.k === "move" ? "Move here" : app2.good === "plan" ? "Plan it" : "Place"}</button></div>`;
     } else {
       const t2 = m.k === "road" ? `${m.lvl === 2 ? "Paved road" : "Path"}: one finger draws, two move the map` : m.k === "raze" ? "Tap or drag over what should go. All of it is refunded." : m.k === "assign" ? "Tap a workplace" : app2.note || "One finger works here, two move the map";
       h = `<div class="tip2">${t2}</div><div class="go2">${m.k === "road" || m.k === "raze" ? '<button data-h="undo">Undo</button>' : ""}<button class="go" data-h="done">Done</button></div>`;
@@ -15181,18 +15546,18 @@ function touch(app2, IDLE2) {
       app2.rot = (app2.rot + 1) % 4;
       app2.hover();
     } else {
-      const m = app2.mode, n = app2.g.buildings.length;
+      const m = app2.mode, n = app2.g.buildings.length + app2.g.plans.length;
       app2.painting = h === "more";
       app2.act(h === "more");
       app2.painting = 0;
-      if (h === "more" && app2.g.buildings.length > n) beside2(m);
+      if (h === "more" && app2.g.buildings.length + app2.g.plans.length > n) beside2(m);
     }
     app2.hand();
   });
   // after "Place more", step the outline to the nearest free spot next door
   const beside2 = (m) => {
     const g2 = app2.g, [w, h] = g2.size(data_exports.BUILDINGS[m.type], app2.rot), s2 = 32 * app2.view.z / app2.view.dpr;
-    for (let k = 1; k < 4; k++) for (const [dx, dy] of [[w * k, 0], [0, h * k], [-w * k, 0], [0, -h * k]]) if (!g2.canPlace(m.type, m.x + dx, m.y + dy, app2.rot)) {
+    for (let k = 1; k < 4; k++) for (const [dx, dy] of [[w * k, 0], [0, h * k], [-w * k, 0], [0, -h * k]]) if (!g2.canPlace(m.type, m.x + dx, m.y + dy, app2.rot) && !g2.planAt(m.x + dx, m.y + dy, w, h)) {
       nudge(dx * s2, dy * s2);
       return;
     }
@@ -15718,6 +16083,7 @@ var App = class {
       v.buildTrees();
     }
     if (t2 === "road") v.buildTrees();
+    if (t2 === "plan" && !g2.quiet) this.ui.render();
     v.ext("on", t2, d);
     if (t2 === "retype") v.addB(d);
     if (t2 === "built") {
@@ -15960,9 +16326,9 @@ var App = class {
       m.x = x;
       m.y = y;
       const d = B7[m.type];
-      this.view.ghost(m.type, x, y, this.rot, !err, d.aura?.r || d.power?.r || (d.site ? d.site.r + Math.max(w, h) / 2 : d.store ? d.range : 0));
+      this.view.ghost(m.type, x, y, this.rot, !err || err === "missing", d.aura?.r || d.power?.r || (d.site ? d.site.r + Math.max(w, h) / 2 : d.store ? d.range : 0));
       let t2 = "";
-      if (err === "missing") t2 = `Still needs ${this.ui.cost(Object.fromEntries(g2.missing(d.cost)))}`;
+      if (err === "missing") t2 = m.type === "hearth" ? "" : `Short of ${this.ui.cost(Object.fromEntries(g2.missing(d.cost)))}<br>Plan it here, and it starts when they come in.`;
       else if (err) t2 = `<span class="bad">${err}</span>`;
       else if (d.site) {
         const q = g2.siteYield(m.type, x, y, this.rot);
@@ -15975,7 +16341,7 @@ var App = class {
         const n = g2.buildings.filter((b) => B7[b.type].noise && Math.hypot(b.x - x, b.y - y) < 5).length;
         if (n) t2 = '<span class="warn">Noisy here</span>';
       }
-      this.good = err ? "" : "ok";
+      this.good = !err ? "ok" : err === "missing" ? "plan" : "";
       this.showTip(t2);
       this.hand?.();
     } else if (m.k === "road" || m.k === "raze") this.view.tile(at3[0], at3[1], true, m.k === "raze" ? 16747115 : 16765562);
@@ -16005,6 +16371,15 @@ var App = class {
     const m = this.mode, g2 = this.g, at3 = this.view.at(this.mouse.x, this.mouse.y);
     if (!at3) return;
     if (m.k === "build") {
+      if (m.type !== "hearth" && !g2.canPay(B7[m.type].cost) && !g2.canPlace(m.type, m.x, m.y, this.rot)) {
+        const e2 = g2.plan({ type: m.type, x: m.x, y: m.y, rot: this.rot });
+        if (!this.try(e2, "place")) return;
+        this.ui.markSeen(m.type);
+        if (!shift && !this.painting) this.setMode(IDLE);
+        this.ui.toast(`${B7[m.type].name} planned. It starts when the materials are in.`, "info");
+        this.hover();
+        return;
+      }
       const r = g2.place(m.type, m.x, m.y, this.rot);
       if (r.err) return this.try(r.err);
       play(m.type === "hearth" ? "era" : "place");
@@ -16031,7 +16406,11 @@ var App = class {
     } else if (m.k === "ext") {
       const e = EXTS.find((q) => q.id === m.id);
       if (e.click) this.try(e.click(this, g2, g2.x[m.id], m, at3, this.view.pickB(this.mouse.x, this.mouse.y)), "place");
-    } else if (m.k === "none" && !EXTS.some((e) => e.pick && !g2.off[e.id] && e.pick(this, g2, g2.x[e.id], at3))) this.select(this.view.pickB(this.mouse.x, this.mouse.y));
+    } else if (m.k === "none" && !EXTS.some((e) => e.pick && !g2.off[e.id] && e.pick(this, g2, g2.x[e.id], at3))) {
+      const b = this.view.pickB(this.mouse.x, this.mouse.y);
+      if (!b && g2.planAt(at3[0], at3[1])) return this.ui.open("plans");
+      this.select(b);
+    }
   }
   paintTile() {
     const m = this.mode, at3 = this.view.at(this.mouse.x, this.mouse.y);
@@ -16055,8 +16434,11 @@ var App = class {
           this.try(e);
         }
       } else {
-        const id = this.g.occ[Y * N11 + X];
-        if (id) {
+        const id = this.g.occ[Y * N11 + X], pl = this.g.planAt(X, Y);
+        if (pl) {
+          this.g.unplan(pl);
+          play("raze");
+        } else if (id) {
           const b = this.g.byId.get(id);
           if (b.type !== "hearth" && !(this.razed && b.id === this.razed)) {
             this.razed = b.id;
@@ -16416,6 +16798,7 @@ var App = class {
         return ui.render();
       case "build":
         ui.markSeen(v);
+        if (ui.modal) ui.close();
         return this.setMode(this.mode.k === "build" && this.mode.type === v ? IDLE : { k: "build", type: v });
       case "road":
         return this.setMode(this.mode.k === "road" && this.mode.lvl === +v ? IDLE : { k: "road", lvl: +v });
@@ -16582,6 +16965,29 @@ var App = class {
         l.download = `${g2.name.replace(/[^\w-]+/g, "_")}.json`;
         l.click();
         return setTimeout(() => URL.revokeObjectURL(u), 1e3);
+      }
+      case "unplan":
+        g2.unplan(g2.plans[+v]);
+        ui.paintModal();
+        return ui.render();
+      case "planup":
+      case "planhome": {
+        const q = g2.plans.find((o) => o.id === b.id);
+        if (q) g2.unplan(q);
+        else this.try(g2.plan(a === "planhome" ? { k: "home", id: b.id, from: b.type } : { k: "up", id: b.id, lvl: b.lvl }), "click");
+        return ui.render();
+      }
+      case "tab":
+        ui.modal.arg = v;
+        return ui.paintModal();
+      case "good":
+        return ui.open("good", v);
+      case "worst": {
+        // the one that needs you most; again for the next
+        const l = g2.buildings.filter((q) => q.type === v).sort((x, y) => (x.eff ?? 1) - (y.eff ?? 1) || x.id - y.id), i = this.sel ? l.indexOf(this.sel) : -1, q = l[(i + 1) % l.length];
+        ui.close();
+        this.view.focus(q);
+        return this.select(q);
       }
       case "saves":
         return window.desk?.openSaves();

@@ -18,3 +18,15 @@ Edited:
 - `src/view.js`: `px()`, `settle()`, `held`
 - `src/main.js`: `offer()`, `clear()`, quiet catch-up after short breaks, the replaced city is kept, share a save, update notice
 - `style.css`, `index.html`, `offline.js`
+
+## 2. Plans, goods pages, decorations
+
+New files: `src/ext/street.js`, `src/ext/street.view.js` (Street life: twelve decorations, own build tab).
+
+Edited:
+- `src/sim.js`: `plans` (`plan`, `planAt`, `planCost`, `unplan`, `tickPlans`), `hist`; both are saved
+- `src/ui.js`: `m_plans`, `m_good`, Goods tabs (`work`, `hist`), `later()` buttons
+- `src/view.js`: planned buildings are drawn as blue outlines
+- `src/main.js`: placing without the materials makes a plan
+- `src/audio.js`: sound comes back after iPadOS pauses it
+- `src/data.js`: `decor` build category

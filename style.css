@@ -133,3 +133,11 @@ table{border-collapse:collapse;width:100%}td,th{padding:5px 9px;text-align:right
 @media(min-width:700px) and (max-width:1300px){#toasts{left:50%;margin-left:-135px;bottom:170px}.busy #toasts{bottom:200px}}
 @media(max-width:900px){.picked #left{display:none!important}#top .yr{font-size:13px;line-height:1.2}#top{gap:9px}}
 .phone #toasts{margin-left:0}
+
+/* plans, goods pages, history */
+.book>.hd .seg button{padding:6px 13px;white-space:nowrap;flex:none}.phone .book>.hd .seg button{flex:1}
+#bar .tabs{overflow-x:auto;scrollbar-width:none}@media(max-width:900px){.touch:not(.phone) #bar .tabs{gap:2px;padding:0 4px}.touch:not(.phone) #bar .tabs button{padding:7px 8px;font-size:13px}}
+.slate.plan{width:100%;text-align:left;border-color:var(--sky);display:block;min-height:0}.slate.plan small{display:block}
+.ti{width:34px;height:30px;object-fit:contain;vertical-align:-9px}.ti.big{width:52px;height:46px;flex:none}tr.tap{cursor:pointer}td.why{text-align:left;max-width:330px;font-size:13px}
+.graph{width:100%;height:92px;display:block}
+.phone td.why,.phone th:last-child:nth-child(6){display:none}
