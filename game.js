@@ -6823,7 +6823,7 @@ var init_watch = __esm({
         else if (st.level !== "off" && !st.u.length && !st.q.length && wtDone(g2, "wt_yard").length) add(2, "Nobody is on watch yet", wtDone(g2, "wt_yard")[0].id);
       },
       tools(g2, st) {
-        return g2.done.wt_watch ? [{ id: "flag", cat: "guard", label: "Rally flag", mode: {}, icon: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><path d="M18 54V6" stroke="#c98d4e" stroke-width="5" stroke-linecap="round"/><path d="M20 8h30l-9 10 9 10H20z" fill="#ff8a5a" stroke="#0f262c" stroke-width="2"/></svg>'), tip: "<b>Rally flag</b><p>The watch stands here, and goes after raiders within reach of it.</p>" }] : [];
+        return g2.done.wt_watch ? [{ id: "flag", cat: "guard", label: "Rally flag", mode: {}, icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="56" height="56"><path d="M18 54V6" stroke="#c98d4e" stroke-width="5" stroke-linecap="round"/><path d="M20 8h30l-9 10 9 10H20z" fill="#ff8a5a" stroke="#0f262c" stroke-width="2"/></svg>', tip: "<b>Rally flag</b><p>The watch stands here, and goes after raiders within reach of it.</p>" }] : [];
       },
       hover(app2) {
         app2.showTip(app2.touch ? "Tap where the watch should stand." : "Click where the watch should stand.");
