@@ -8,10 +8,10 @@ var __export = (target3, all) => {
     __defProp(target3, name, { get: all[name], enumerable: true });
 };
 
-// ../kindlemark-site5-full/src/ext/war.js
+// ../kindlemark-site6-full/src/ext/war.js
 var BIG, oneWar, pickWar;
 var init_war = __esm({
-  "../kindlemark-site5-full/src/ext/war.js"() {
+  "../kindlemark-site6-full/src/ext/war.js"() {
     BIG = ["realm", "army", "siege"];
     oneWar = (off2, types = []) => {
       let o2 = { ...off2 };
@@ -28,7 +28,7 @@ var init_war = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/data.js
+// ../kindlemark-site6-full/src/data.js
 var data_exports = {};
 __export(data_exports, {
   BCATS: () => BCATS,
@@ -61,7 +61,7 @@ __export(data_exports, {
 });
 var TICK, SEASON, SEASONS, MAP, T, TNAME, SOLID, ERAS, g, GOODS, GOOD_IDS, FOODS, CATS, TOOLS, BCATS, forest, ore, BUILDINGS, START, t, TECHS, EDICTS, PERKS, LANDS, SPECS, GOALS, EVENTS, LEVEL_MAX, s, SITES, RELICS, KEEPERS;
 var init_data = __esm({
-  "../kindlemark-site5-full/src/data.js"() {
+  "../kindlemark-site6-full/src/data.js"() {
     TICK = 0.5;
     SEASON = 240;
     SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
@@ -2549,7 +2549,7 @@ var init_data = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/audio.js
+// ../kindlemark-site6-full/src/audio.js
 function start() {
   if (mute) return;
   if (on) {
@@ -2706,7 +2706,7 @@ function play(k) {
 }
 var ctx, music, sfx, timer, on, step, vol, mute, season, night, SCALE, amb, ambVol, hz;
 var init_audio = __esm({
-  "../kindlemark-site5-full/src/audio.js"() {
+  "../kindlemark-site6-full/src/audio.js"() {
     on = false;
     step = 0;
     vol = {
@@ -2723,10 +2723,10 @@ var init_audio = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/events.js
+// ../kindlemark-site6-full/src/events.js
 var evFood, evCoins, evSettle, evPay, MORE_EVENTS;
 var init_events = __esm({
-  "../kindlemark-site5-full/src/events.js"() {
+  "../kindlemark-site6-full/src/events.js"() {
     init_data();
     init_data();
     init_data();
@@ -3013,7 +3013,7 @@ var init_events = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/px.js
+// ../kindlemark-site6-full/src/px.js
 function shadowOf(p, base) {
   let W5 = p.w + 14, s2 = new Uint32Array(W5 * p.h), c = (68 << 24 | 40 << 16 | 16 << 8 | 20) >>> 0;
   for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
@@ -3051,7 +3051,7 @@ function bake(def2, w, h, o2 = {}, post4) {
 }
 var TILE, RAMP, num, C, INK, hash, BAYER, make, Px, where, step2, rampOf, css, share;
 var init_px = __esm({
-  "../kindlemark-site5-full/src/px.js"() {
+  "../kindlemark-site6-full/src/px.js"() {
     TILE = 32;
     RAMP = {
       wood: ["2e1a14", "4a2a1c", "6e4026", "96602f", "bd8442", "dba860"],
@@ -3475,7 +3475,7 @@ var init_px = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/sprites/raw.js
+// ../kindlemark-site6-full/src/sprites/raw.js
 function worker(p, x, y, shirt, cap2, pose2, tool, flip2 = false) {
   let d3 = flip2 ? -1 : 1, X = (i) => x + d3 * i;
   p.stamp(x - 3, y - 14, ["..hhh..", ".hhhhh.", ".hssSs.", "..sss..", ".tttTT.", "ttttTTT", "stttTTs", ".bbbbb.", ".ll.LL.", ".ll.LL.", ".oo.oo."].slice(0), {
@@ -3643,7 +3643,7 @@ function headframe(p, cx, base, h, hw, a) {
 }
 var MH, G, yard, raw_default;
 var init_raw = __esm({
-  "../kindlemark-site5-full/src/sprites/raw.js"() {
+  "../kindlemark-site6-full/src/sprites/raw.js"() {
     init_px();
     init_px();
     MH = 34;
@@ -3968,7 +3968,7 @@ var init_raw = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/cook.view.js
+// ../kindlemark-site6-full/src/ext/cook.view.js
 function ckDish(id) {
   if (!ckUrls[id]) {
     let p = new Px(18, 16), q = CK[id]?.look || ["bowl", "slate", "slate"], a = C[q[1]], z = C[q[2]];
@@ -4000,7 +4000,7 @@ function ckDish(id) {
 }
 var CK_LOOK, ckUrls, cook_view_default;
 var init_cook_view = __esm({
-  "../kindlemark-site5-full/src/ext/cook.view.js"() {
+  "../kindlemark-site6-full/src/ext/cook.view.js"() {
     init_px();
     init_cook();
     init_px();
@@ -4062,7 +4062,7 @@ var init_cook_view = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/cook.js
+// ../kindlemark-site6-full/src/ext/cook.js
 function ckKey(l) {
   return [...l].sort().join("+");
 }
@@ -4157,7 +4157,7 @@ function ckTry(g3, st) {
 }
 var CK_IN, d, CK, cook_default;
 var init_cook = __esm({
-  "../kindlemark-site5-full/src/ext/cook.js"() {
+  "../kindlemark-site6-full/src/ext/cook.js"() {
     init_data();
     init_cook_view();
     init_audio();
@@ -4400,10 +4400,10 @@ var init_cook = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/realm/tables.js
+// ../kindlemark-site6-full/src/ext/realm/tables.js
 var SPECIES, CULTURES, FOLK, SPECIES_IDS, CULTURE_IDS, FOLK_IDS, speciesOf, LAWS, RIGHTS, TEMPERS, FACTIONS, FACTION_IDS, REBELS, BIOMES, PLACES, PURPOSES, MAPW, MAPH, YIELD_WORTH, LEVEL_YIELD, PACE, FORT, THREATS, RAID, TREATIES, DIPLO, SPYWORK, u, UNITS, UNIT_IDS, BASE_UNITS, RANKS, RANK_XP, RANK_BONUS, unitPower, FORMATIONS, STANCES, ORDERS, TRAITS, GENERALS, COMPANIES, ARMY_MAX, ARMY_SIZE, WALLS, TOWERS, WATCH, BANDITS, TITLES, SEATS, CRISES, PATHS, RULES, CRISIS_IDS, PATH_IDS, RULE_IDS;
 var init_tables = __esm({
-  "../kindlemark-site5-full/src/ext/realm/tables.js"() {
+  "../kindlemark-site6-full/src/ext/realm/tables.js"() {
     SPECIES = {
       human: {
         name: "Humans",
@@ -6683,7 +6683,7 @@ var init_tables = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/realm/link.js
+// ../kindlemark-site6-full/src/ext/realm/link.js
 function setThreat(g3, v) {
   if (!THREATS[v]) return "No such choice.";
   for (let k of ["realm", "siege"]) if (on2(g3, k)) {
@@ -6801,7 +6801,7 @@ function returnPeople(g3, n, sp = null) {
 }
 var B, FOODS2, SEASON2, api, share2, on2, ask, threat, raidPower, nightOf, winChance, bandPower, built, patch, COIN, coinsFor;
 var init_link = __esm({
-  "../kindlemark-site5-full/src/ext/realm/link.js"() {
+  "../kindlemark-site6-full/src/ext/realm/link.js"() {
     init_data();
     init_tables();
     init_tables();
@@ -6840,7 +6840,7 @@ var init_link = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/army/generals.js
+// ../kindlemark-site6-full/src/ext/army/generals.js
 function fxOf(q) {
   let o2 = {
     power: 1,
@@ -6981,7 +6981,7 @@ function equip(g3, st, gid, relic) {
 }
 var BASE_TRAITS, BRANCHES, sk, SKILLS, SKILL_LEVELS, RELICS2, xpFor, LEAN;
 var init_generals = __esm({
-  "../kindlemark-site5-full/src/ext/army/generals.js"() {
+  "../kindlemark-site6-full/src/ext/army/generals.js"() {
     init_tables();
     init_tables();
     init_link();
@@ -7091,7 +7091,7 @@ var init_generals = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/world.js
+// ../kindlemark-site6-full/src/world.js
 function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -7234,7 +7234,7 @@ function makeMap(seed, land2 = "valley") {
 }
 var fbm, buildable;
 var init_world = __esm({
-  "../kindlemark-site5-full/src/world.js"() {
+  "../kindlemark-site6-full/src/world.js"() {
     init_data();
     init_data();
     init_data();
@@ -7243,7 +7243,7 @@ var init_world = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/army/battle.js
+// ../kindlemark-site6-full/src/ext/army/battle.js
 function context(g3, st, me, foe, pid, defending, opt = {}) {
   let why2 = [], um = {};
   let k = 1;
@@ -7530,7 +7530,7 @@ function forecast(g3, st, A, D, pid, opt = {}) {
 }
 var ROUND, ROUNDS, FORECAST_RUNS, clamp, PICK, ORDER_FX, FRONT, countSide, cloneSide, weight, kindsOf, share3, cache;
 var init_battle = __esm({
-  "../kindlemark-site5-full/src/ext/army/battle.js"() {
+  "../kindlemark-site6-full/src/ext/army/battle.js"() {
     init_tables();
     init_tables();
     init_tables();
@@ -7604,7 +7604,7 @@ var init_battle = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/army/scene_art.js
+// ../kindlemark-site6-full/src/ext/army/scene_art.js
 function legs(p, cx, fy, n, sp, r, f, act5, gait = 2) {
   let stride2 = act5 === "walk" ? [gait, 0, -gait, 0][f] : act5 === "fight" ? f === 2 ? 2 : 1 : 0;
   for (let [k, sh] of [[-1, 1], [1, 3]]) {
@@ -8044,7 +8044,7 @@ function figure(type, frame9 = 0, act5 = "walk", ramp2 = "red", sp) {
 }
 var L, B2, CULT, bodyOf, big, sizeOf, R, cache2;
 var init_scene_art = __esm({
-  "../kindlemark-site5-full/src/ext/army/scene_art.js"() {
+  "../kindlemark-site6-full/src/ext/army/scene_art.js"() {
     init_px();
     init_px();
     init_px();
@@ -8329,7 +8329,7 @@ var init_scene_art = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/army/scene_battle.js
+// ../kindlemark-site6-full/src/ext/army/scene_battle.js
 function backdrop(biome = "plains", season3 = 1, fort = 0, fortLeft = false) {
   let key2 = `${biome}|${season3}|${fort}|${fortLeft}`;
   let p = backs.get(key2);
@@ -8616,7 +8616,7 @@ function start2() {
 }
 var W, H, HORIZON, backs, GROUND, stand, wide, live, running, seen;
 var init_scene_battle = __esm({
-  "../kindlemark-site5-full/src/ext/army/scene_battle.js"() {
+  "../kindlemark-site6-full/src/ext/army/scene_battle.js"() {
     init_px();
     init_px();
     init_px();
@@ -8645,7 +8645,7 @@ var init_scene_battle = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/army/book.js
+// ../kindlemark-site6-full/src/ext/army/book.js
 function fig(g3, type, sp, z = 2, act5 = "idle", r) {
   let [w, h] = sizeOf(type);
   return `<canvas data-fig="${type}|${r || ramp(g3, "player")}|${sp || ""}|${act5}" width="${w}" height="${h}" style="width:${w * z}px;height:${h * z}px;margin:-${11 * z}px -${13 * z}px 0;image-rendering:pixelated;flex:none;pointer-events:none" aria-hidden="true"></canvas>`;
@@ -8900,7 +8900,7 @@ function change() {
 }
 var views, view, KIND, one, pct, times, ramp, strongAgainst, weakTo, powerWhy, statline, counters, meter, change_, orderNumbers, marchTime, whyList, SIEGE, SK, choicesFor, TABS, set, actions;
 var init_book = __esm({
-  "../kindlemark-site5-full/src/ext/army/book.js"() {
+  "../kindlemark-site6-full/src/ext/army/book.js"() {
     init_army();
     init_data();
     init_generals();
@@ -9025,7 +9025,7 @@ var init_book = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/army.js
+// ../kindlemark-site6-full/src/ext/army.js
 function upkeepLines(g3, st) {
   let m = Math.max(0.2, 1 + (g3.mods.upkeep || 0));
   return st.units.map((u2) => {
@@ -9910,7 +9910,7 @@ function second(g3, st) {
 }
 var clamp2, PAY, homeAt, armyOf, atHome, unitsOf, homeUnits, powerOf, armyPower, totalPower, homePower, soldiers, upkeep, inArms, armsMax, canField, fighting, garrisonPower, garrisonSide, SIEGE_SECS, siegeTime, siegeRing, breakers, siegeForecast, SETTLE, settleCost, armySide, battleOf, forecastAt, retreat, WANTS, hirePrice, bonusCost, refillCost, orders, S, when, army_default;
 var init_army = __esm({
-  "../kindlemark-site5-full/src/ext/army.js"() {
+  "../kindlemark-site6-full/src/ext/army.js"() {
     init_data();
     init_tables();
     init_tables();
@@ -10569,7 +10569,7 @@ var init_army = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/crowns/book.js
+// ../kindlemark-site6-full/src/ext/crowns/book.js
 function now(ui, g3, st) {
   let {
     esc: esc2,
@@ -10650,7 +10650,7 @@ function change2() {
 }
 var TAB, TABS2, side2, act, off, price, WORDS, rewardText, rivalName, chron, PAGE, actions2;
 var init_book2 = __esm({
-  "../kindlemark-site5-full/src/ext/crowns/book.js"() {
+  "../kindlemark-site6-full/src/ext/crowns/book.js"() {
     init_crowns();
     init_tables();
     init_tables();
@@ -10722,7 +10722,7 @@ var init_book2 = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/crowns.js
+// ../kindlemark-site6-full/src/ext/crowns.js
 function nextTitle(g3, st) {
   let t2 = TITLES[st.title + 1];
   if (!t2) return null;
@@ -11219,7 +11219,7 @@ function place(g3, type) {
 }
 var B3, TECHS2, FOODS3, YEAR, rankOf, clamp3, round, pick, NAMES, AGE_A, AGE_B, landsOf, titleOf, rulerOf, coinsLabel, seatOpen, wageOf, wages, HOUR, PETITIONS, foodHave, canAfford, power, soldiersNeeded, wait, PLAYS, HEIRS, MOOD, maxPoints, outcomeOf, crisisCost, stepSecs, DECREE, DECREES, hasCrown, greatWorks, yearsOf, crowned, ascentFx, measure, OFFER_GOODS, DEEDS, deedReward, deeds, eraOpen, BOONS, BOON_MAX, boonCost, mine, LOG, S2, crowns_default;
 var init_crowns = __esm({
-  "../kindlemark-site5-full/src/ext/crowns.js"() {
+  "../kindlemark-site6-full/src/ext/crowns.js"() {
     init_data();
     init_tables();
     init_tables();
@@ -12278,7 +12278,7 @@ var init_crowns = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/deep.js
+// ../kindlemark-site6-full/src/ext/deep.js
 function layers(g3) {
   let l = cache3.get(g3);
   if (l) return l;
@@ -12450,7 +12450,7 @@ function troubleAt(g3, st, layer, k) {
 }
 var DEPTH, ZONES, zoneOf, NAMES2, USES, PALETTE, NOTES, SIDE_NOTES, TROUBLES, SELF_FIX, POWERS, TOOL_PTS, LAMP_MAX, EXPLORE_WORK, cache3, head, lampNeed, roomNeed, layerWork, chamberCost, chambers, staffing, dark, deep_default;
 var init_deep = __esm({
-  "../kindlemark-site5-full/src/ext/deep.js"() {
+  "../kindlemark-site6-full/src/ext/deep.js"() {
     init_data();
     init_data();
     init_data();
@@ -13100,10 +13100,10 @@ ${found.length ? `<h3 style="margin:14px 0 6px">Left by the first diggers</h3><d
   }
 });
 
-// ../kindlemark-site5-full/src/sprites/goods.js
+// ../kindlemark-site6-full/src/sprites/goods.js
 var art, goods_default;
 var init_goods = __esm({
-  "../kindlemark-site5-full/src/sprites/goods.js"() {
+  "../kindlemark-site6-full/src/sprites/goods.js"() {
     init_px();
     art = (rows, r, s2, t2) => (p) => {
       let k = {};
@@ -13152,7 +13152,7 @@ var init_goods = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/folk.js
+// ../kindlemark-site6-full/src/ext/folk.js
 function fkHomes(g3) {
   return g3.buildings.filter((b) => BUILDINGS[b.type].house && b.build <= 0 && b.n > 0);
 }
@@ -13336,7 +13336,7 @@ function fkCard(ui, g3, st, w, inside) {
 }
 var FK_TIER, FK_MOST, FK_NAMES, FK_FAMILIES, FK_SMALL, FK_FAVOURS, folk_default, fkEnded, fkBubbleAt;
 var init_folk = __esm({
-  "../kindlemark-site5-full/src/ext/folk.js"() {
+  "../kindlemark-site6-full/src/ext/folk.js"() {
     init_data();
     init_data();
     init_data();
@@ -14089,7 +14089,7 @@ var init_folk = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/folk.view.js
+// ../kindlemark-site6-full/src/ext/folk.view.js
 function fkFace(id) {
   if (!fkFaces[id]) {
     let n = 0;
@@ -14129,7 +14129,7 @@ function fkFace(id) {
 }
 var fkPics, fkPic, fkBubble, FK_LOOK, fkFaces, fkTree, folk_view_default;
 var init_folk_view = __esm({
-  "../kindlemark-site5-full/src/ext/folk.view.js"() {
+  "../kindlemark-site6-full/src/ext/folk.view.js"() {
     init_px();
     init_px();
     init_goods();
@@ -14353,7 +14353,7 @@ var init_folk_view = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/digs.view.js
+// ../kindlemark-site6-full/src/ext/digs.view.js
 function dgIcon(p, soil) {
   let key2 = p + (soil ? 1 : 0);
   if (!dgUrls[key2]) {
@@ -14385,7 +14385,7 @@ function dgIcon(p, soil) {
 }
 var DG_ART, dgUrls, dgMound, dgTrowel, digs_view_default;
 var init_digs_view = __esm({
-  "../kindlemark-site5-full/src/ext/digs.view.js"() {
+  "../kindlemark-site6-full/src/ext/digs.view.js"() {
     init_px();
     init_px();
     init_px();
@@ -14518,7 +14518,7 @@ var init_digs_view = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/digs.js
+// ../kindlemark-site6-full/src/ext/digs.js
 function dgSets(g3) {
   return Object.keys(DG_SETS).filter((k) => DG_SETS[k].era <= g3.era);
 }
@@ -14654,7 +14654,7 @@ function dgBoard(ui, g3, st, q) {
 }
 var DG_W, DG_H, DG_SHAPES, DG_SETS, DG_NAME, digs_default, DG_MOST;
 var init_digs = __esm({
-  "../kindlemark-site5-full/src/ext/digs.js"() {
+  "../kindlemark-site6-full/src/ext/digs.js"() {
     init_data();
     init_data();
     init_data();
@@ -14953,7 +14953,7 @@ var init_digs = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/faith.js
+// ../kindlemark-site6-full/src/ext/faith.js
 function story(g3) {
   let s2 = {};
   for (let k in NATURES) {
@@ -15642,7 +15642,7 @@ ${rest.length ? `<h3 style="margin:16px 0 8px">Not yet housed</h3><p class="mute
 }
 var N, T2, B4, GOODS2, ART, clamp4, WHOLE, GODS, IDS, NATURES, natureOf, ids, SULK_MAX, MIRACLE_REST, POL, OFFER_EVERY, GRACE_COST, PEACE, content, shrines, content_, level, devFor, rec, bump, CACHE, city, holdings, favSlots, concord, target, fxText, NONE, PLACES2, walkable, BARGAINS, QUESTS, questProgress, questPay, procCost, pilgrimPay, RAISE_COST, moodWord, costText, icon, faith_default;
 var init_faith = __esm({
-  "../kindlemark-site5-full/src/ext/faith.js"() {
+  "../kindlemark-site6-full/src/ext/faith.js"() {
     init_data();
     init_data();
     init_data();
@@ -16456,7 +16456,7 @@ var init_faith = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/leisure.js
+// ../kindlemark-site6-full/src/ext/leisure.js
 function curioName(i) {
   if (i < CURIOS.length) return CURIOS[i];
   let n = i - CURIOS.length, a = ODD[n * 5 % ODD.length], b = THING[(n + Math.floor(n / 12)) % THING.length], c = OF[(n * 3 + Math.floor(n / 96)) % OF.length], lap = Math.floor(n / 1152);
@@ -17317,7 +17317,7 @@ function html4(ui, g3, st, arg) {
 }
 var N2, T3, B5, ID, tech, bld, content2, LOOKS, ROOFED, CHOICES, DEFAULTS, REGULARS, CHAPTER_AT, reg, CURIOS, ODD, THING, OF, GAMES, GAME_IDS, SONGS, FISH, RUNNERS, pick2, shuffle, pinsUp, suit, rank, cardName, legal, needleAt, has, open, working, unlockedGame, choice, FULL_PLAYS, purseCap, purseLeft, RANKS2, shelfHappy, TOURNEY, chapters, PLACES3, S3, tav, TABS3, show, leisure_default;
 var init_leisure = __esm({
-  "../kindlemark-site5-full/src/ext/leisure.js"() {
+  "../kindlemark-site6-full/src/ext/leisure.js"() {
     init_data();
     ({
       MAP: N2,
@@ -17967,7 +17967,7 @@ var init_leisure = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/magic.js
+// ../kindlemark-site6-full/src/ext/magic.js
 function riteWait(g3, r) {
   if (riteOpen(g3, r)) return 0;
   let [len, n, want] = r.season !== void 0 ? [SEASON, 4, r.season] : [MOON, 8, r.moon];
@@ -18494,7 +18494,7 @@ function setCharm(g3, st, charm, b) {
 }
 var N3, T4, B6, GOODS3, SCHOOLS, SCHOOL_IDS, PLAN, S4, SPELLS, SPELL_IDS, TEMPERS2, NAMES3, FAMILIARS, MISCHIEF, CHARMS, RITES, STUDIES, potency, studyCost, MOON, MOONS, moonAt, YEAR2, riteOpen, LEY, leyAt, CACHE2, fresh, tower, floorsOf, floorSchool, temper, power2, costOf2, restOf, lastsOf, stirOf, known, insight, manaCap, workplace, storeFor, dropLoad, appSlots, TABS4, mmss, fxLine, gatherer, staged, content3, magic_default;
 var init_magic = __esm({
-  "../kindlemark-site5-full/src/ext/magic.js"() {
+  "../kindlemark-site6-full/src/ext/magic.js"() {
     init_data();
     init_data();
     init_data();
@@ -19571,7 +19571,7 @@ var init_magic = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/neighbours.js
+// ../kindlemark-site6-full/src/ext/neighbours.js
 function giftFavour(g3, st, id, k, size2) {
   let t2 = TOWNS[id], tm = taste(id, k);
   let v = SIZES[size2].fav * tm;
@@ -20128,7 +20128,7 @@ ${reqs ? `<h3 style="margin-bottom:6px">Requests</h3><div class="menu" style="ma
 }
 var SIZES, ERA_MULT, mult, TIERS, tierOf, clamp5, G2, TOWNS, IDS2, PACTS, ASK, EXPERT, ASK_AT, ASK_COST, PACT_AT, EXPERT_AT, EXPERT_SECS, COOL, ROAD, ROAD_AT, ROAD_TOWNS, ROAD_FX, has2, hosts, slots, cooldown, left, metIds, moodName, moodMul, taste, giftAmount, feastCost2, expertCost, SIG, askable, roadFriends, PERK_FX, PICK2, pickOf, clock, anyFav, nb, neighbours_default;
 var init_neighbours = __esm({
-  "../kindlemark-site5-full/src/ext/neighbours.js"() {
+  "../kindlemark-site6-full/src/ext/neighbours.js"() {
     init_data();
     init_data();
     init_data();
@@ -20832,7 +20832,7 @@ var init_neighbours = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/quarters.js
+// ../kindlemark-site6-full/src/ext/quarters.js
 function qtLevel(n) {
   return n >= 10 ? 3 : n >= 6 ? 2 : n >= QT_MIN ? 1 : 0;
 }
@@ -20906,7 +20906,7 @@ function qtMid(g3, q) {
 }
 var QT_MIN, QT, QT_ED, big2, quarters_default;
 var init_quarters = __esm({
-  "../kindlemark-site5-full/src/ext/quarters.js"() {
+  "../kindlemark-site6-full/src/ext/quarters.js"() {
     init_data();
     QT_MIN = 4;
     QT = {
@@ -21064,7 +21064,7 @@ var init_quarters = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/quests.js
+// ../kindlemark-site6-full/src/ext/quests.js
 function heroStats(st, h, party = [], last2 = false) {
   let c = CLASSES[h.cls], s2 = {
     ...c.base
@@ -21919,7 +21919,7 @@ function html7(ui, g3, st, arg) {
 }
 var N4, T5, GOODS4, FOODS4, B7, ART2, STATS, SK2, CLASSES, TRAITS2, FIRST, LAST, ORDERS2, ch, o, PLACES4, DEEP, LINES, FORGE, PETS, HONOURS, HONOUR_MAX, DRAGON, RIDDLES, WAKE, pickOf2, clamp6, bld2, guild, heroOf, away, maxHp, ready, rosterMax, tripMax, xpNeed, itemScore, bondKey, bondName, bondBonus, difficulty, chance, oddsWord, hireCost, BASE, EPI, sellPrice, fit, forgeOpen, temperCost, hearth, larder, placeOf, logIt, roomSecs, EGG, WYRM, members, lineOpen, tribute, pactPrice, FEEDS, eggCost, have, content4, TAB2, SEL, face, STYLE, costLine, gearLine, FATES, quests_default;
 var init_quests = __esm({
-  "../kindlemark-site5-full/src/ext/quests.js"() {
+  "../kindlemark-site6-full/src/ext/quests.js"() {
     init_data();
     init_data();
     ({
@@ -23171,7 +23171,7 @@ var init_quests = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/rails.js
+// ../kindlemark-site6-full/src/ext/rails.js
 function nameOf(st, id) {
   return st.names[id] ||= NAMES4[st.named % NAMES4.length] + (st.named++ >= NAMES4.length ? " " + Math.ceil(st.named / NAMES4.length) : "");
 }
@@ -23620,7 +23620,7 @@ function html8(ui, g3, st, arg) {
 }
 var N5, T6, SOLID2, GOODS5, BUILDINGS2, KINDS, NAMES4, TRACK_COST, PER_SHED, RULES2, RULE_NAME, CACHE3, cache5, stations, sheds, around, lineOf, stopsOf, trainsOf, perLine, speedOf, room, canRun, shedLoad, haveStations, ICON, RAILS_SVG, running2, lineCount, when2, rails_default;
 var init_rails = __esm({
-  "../kindlemark-site5-full/src/ext/rails.js"() {
+  "../kindlemark-site6-full/src/ext/rails.js"() {
     init_data();
     init_data();
     ({
@@ -24246,7 +24246,7 @@ var init_rails = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/skies.view.js
+// ../kindlemark-site6-full/src/ext/skies.view.js
 function skIcon(id, s2 = 18) {
   if (!skUrls[id]) {
     let p = new Px(16, 14);
@@ -24275,7 +24275,7 @@ function skIcon(id, s2 = 18) {
 }
 var skArt, skUrls, skFlame, skStarPic, skies_view_default;
 var init_skies_view = __esm({
-  "../kindlemark-site5-full/src/ext/skies.view.js"() {
+  "../kindlemark-site6-full/src/ext/skies.view.js"() {
     init_px();
     init_px();
     init_skies();
@@ -24532,7 +24532,7 @@ var init_skies_view = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/skies.js
+// ../kindlemark-site6-full/src/ext/skies.js
 function skPick(g3, st) {
   let s2 = g3.season(), pool = [];
   for (let id in SK3) {
@@ -24711,7 +24711,7 @@ function skWords(fx2) {
 }
 var SK3, skies_default;
 var init_skies = __esm({
-  "../kindlemark-site5-full/src/ext/skies.js"() {
+  "../kindlemark-site6-full/src/ext/skies.js"() {
     init_data();
     init_data();
     init_data();
@@ -25163,10 +25163,10 @@ var init_skies = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/street.js
+// ../kindlemark-site6-full/src/ext/street.js
 var d2, buildings, ST_IDS, near, pretty, kinds, street_default;
 var init_street = __esm({
-  "../kindlemark-site5-full/src/ext/street.js"() {
+  "../kindlemark-site6-full/src/ext/street.js"() {
     init_data();
     d2 = (name, cost2, desc, o2 = {}) => ({
       name,
@@ -25346,7 +25346,7 @@ var init_street = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/realm/diplomacy.js
+// ../kindlemark-site6-full/src/ext/realm/diplomacy.js
 function reasons(g3, st, id) {
   let f = st.factions[id];
   if (!f) return [];
@@ -25931,7 +25931,7 @@ function tickSpies(g3, st) {
 }
 var clamp7, same, hall, warOf, atWar, warsOf, foesOf, treatyOf, allied, atPeace, canCross, warScore, fade, speciesOfSp, attitude, changeRep, termsCost, FOODPAY, playerPower, STEAL_GAP, spyUpkeep, planOf;
 var init_diplomacy = __esm({
-  "../kindlemark-site5-full/src/ext/realm/diplomacy.js"() {
+  "../kindlemark-site6-full/src/ext/realm/diplomacy.js"() {
     init_data();
     init_tables();
     init_tables();
@@ -25992,7 +25992,7 @@ var init_diplomacy = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/realm/ai.js
+// ../kindlemark-site6-full/src/ext/realm/ai.js
 function strengthCap(g3, st, id) {
   let f = st.factions[id], n = size(st, id), eff = n <= 8 ? n : 8 + (n - 8) * 0.4, luck = fortuneOf(g3, f);
   return eff * PACE[Math.min(6, g3.era)] * temperOf(st, id).power * (1 + (g3.mods.foes || 0)) * (luck === "golden" ? 1.35 : luck === "hard" ? 0.6 : 1) * seasonOf(g3, factionDef(st, id).sp);
@@ -26366,7 +26366,7 @@ function turn(g3, st) {
 }
 var clamp8, pick3, CHARACTER, RULERS, NEWCOMERS, ROOM, BIG2, size, neighbours, free, fortuneOf, seasonOf, covets;
 var init_ai = __esm({
-  "../kindlemark-site5-full/src/ext/realm/ai.js"() {
+  "../kindlemark-site6-full/src/ext/realm/ai.js"() {
     init_data();
     init_tables();
     init_tables();
@@ -26502,7 +26502,7 @@ var init_ai = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/realm/mapArt.js
+// ../kindlemark-site6-full/src/ext/realm/mapArt.js
 function noise2(x, y, s2) {
   let i = Math.floor(x), j = Math.floor(y), u2 = smooth(x - i), v = smooth(y - j), a = hash(i, j, s2), b = hash(i + 1, j, s2), c = hash(i, j + 1, s2), d3 = hash(i + 1, j + 1, s2);
   return a + (b - a) * u2 + (c - a) * v + (a - b - c + d3) * u2 * v;
@@ -26715,7 +26715,7 @@ function urlOf(px) {
 }
 var PAD, WORLD, smooth, K, ART3, put, GROUND2, flag, fortMarks, swords, host, arrow, toPaper;
 var init_mapArt = __esm({
-  "../kindlemark-site5-full/src/ext/realm/mapArt.js"() {
+  "../kindlemark-site6-full/src/ext/realm/mapArt.js"() {
     init_px();
     init_px();
     init_px();
@@ -26828,7 +26828,7 @@ var init_mapArt = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/realm/mapFaces.js
+// ../kindlemark-site6-full/src/ext/realm/mapFaces.js
 function face2(sp, ramp2 = "red") {
   let key2 = `${sp}|${ramp2}`;
   let out = cache6.get(key2);
@@ -26850,7 +26850,7 @@ function face2(sp, ramp2 = "red") {
 }
 var N6, both, eye, DRAW, HUMANS, cache6, FACE_SPECIES;
 var init_mapFaces = __esm({
-  "../kindlemark-site5-full/src/ext/realm/mapFaces.js"() {
+  "../kindlemark-site6-full/src/ext/realm/mapFaces.js"() {
     init_px();
     init_px();
     init_px();
@@ -27126,7 +27126,7 @@ var init_mapFaces = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/realm/book.js
+// ../kindlemark-site6-full/src/ext/realm/book.js
 function faceImg(st, id, px = 48) {
   let d3 = def(st, id), key2 = `${d3.sp}|${d3.ramp}`;
   let u2 = URLS.get(key2);
@@ -27449,7 +27449,7 @@ function change3() {
 }
 var PICK3, MAPS, URLS, pickOf3, toTop, TABS5, CSS, rnd2, signed, tone, big3, rampName, def, mood2, mins, goodsText, link, rampHex, yieldIf, signed_2, effect, termsOf, cleanTerms, meter2, cap, spyKeep, side3, actions3;
 var init_book3 = __esm({
-  "../kindlemark-site5-full/src/ext/realm/book.js"() {
+  "../kindlemark-site6-full/src/ext/realm/book.js"() {
     init_realm();
     init_tables();
     init_px();
@@ -27623,7 +27623,7 @@ details>summary{cursor:pointer}
   }
 });
 
-// ../kindlemark-site5-full/src/ext/realm.js
+// ../kindlemark-site6-full/src/ext/realm.js
 function makeRealm(g3, o2 = {}) {
   let r = rng((g3.seed ^ 255002) >>> 0), provinces = [], used = /* @__PURE__ */ new Set();
   for (let y = 0; y < MAPH; y++) for (let x = 0; x < MAPW; x++) {
@@ -27993,7 +27993,7 @@ function lands(g3, st) {
 }
 var TURN, clamp9, pick4, blank, factionDef, temperOf, province, homeId, provincesOf, neighboursOf, living, metFactions, borderOf, factionArmyPower, defenceOf, returning, devCost, fortCost, garrisonMax, garrisonCost, GARRISON_STEP, claimCost, mine2, hurtFaction, st_, when3, count, realm_default;
 var init_realm = __esm({
-  "../kindlemark-site5-full/src/ext/realm.js"() {
+  "../kindlemark-site6-full/src/ext/realm.js"() {
     init_data();
     init_ai();
     init_tables();
@@ -28446,7 +28446,7 @@ var init_realm = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/siege.js
+// ../kindlemark-site6-full/src/ext/siege.js
 function syncWalls(g3, st) {
   g3.wall.fill(0);
   for (let k in st.walls) if (stands(st.walls[k])) g3.wall[k] = st.walls[k].gate ? 2 : 1;
@@ -29200,23 +29200,31 @@ function step4(g3, st, dt) {
     for (let k in f.load) r.loot[k] = (r.loot[k] || 0) + f.load[k];
     f.load = null;
   }
+  for (let f of r.foes) if (f.gone && f.hp > 0) r.off = (r.off || 0) + f.hp;
   r.foes = r.foes.filter((f) => !f.gone && f.hp > 0);
-  r.left = r.foes.reduce((a, f) => a + f.hp, 0) / Math.max(1, r.start);
+  r.left = ((r.off || 0) + r.foes.reduce((a, f) => a + f.hp, 0)) / Math.max(1, r.start);
   if (r.left < (r.leaderDown ? RULES3.breaksNoLeader : RULES3.breaks) && !r.broke && r.foes.length) {
     r.broke = 1;
+    let dropped = 0;
     for (let f of r.foes) {
+      if (f.load) {
+        g3.give(f.load);
+        f.load = null;
+        dropped = 1;
+      }
       flee(f);
       f.wait = 0;
     }
-    g3.say("They have had enough. They are running.", "good");
+    g3.say(dropped ? "They have had enough. They drop what they took and run." : "They have had enough. They are running.", "good");
   }
   if (!r.foes.length || g3.time > r.landed + RULES3.longest) {
     for (let f of r.foes) if (f.load) for (let k in f.load) r.loot[k] = (r.loot[k] || 0) + f.load[k];
-    finish4(g3, st, !Object.keys(r.loot).length);
+    finish4(g3, st, !!r.broke || !Object.keys(r.loot).length);
   }
 }
 function why(g3, st, r, won, away2) {
   if (away2) return won ? "Your defence held while you were away." : "You were away and they were the stronger side. A tower, a wall or a company at home would help.";
+  if (won && r.broke && Object.keys(r.loot).length) return "They broke and ran. One or two got away with a little before that.";
   if (won) return r.back ? "You caught them on the way out and took everything back." : r.fallen ? "The wall gave way, but they never got anything out." : "They never got anything out.";
   if (!towers(g3, st).length && !r.hit.some((id) => TOWERS[g3.byId.get(id)?.type])) return "No tower was on watch. One near the storehouses would shoot them as they load.";
   if (!r.shots) return "Your towers never had them in range. Build one closer to what they came for.";
@@ -29394,7 +29402,7 @@ function section(ui, g3, st) {
 }
 var N7, T7, B8, GOODS6, clamp10, RULES3, ORDERS3, MEND, wallMax, stands, hearthOf, RING, hurtOf, damaged, towers, towerOne, towerPower, watch2, burnCap, worth, SIDES, odds3, men, tribute2, OPEN, AROUND, canStep, FIELDS, tilesOf, targets, FX, effects, fx, kindOf, flee, wallBonus_, nearWall, wet, learned, icon2, S5, when4, siege_default;
 var init_siege = __esm({
-  "../kindlemark-site5-full/src/ext/siege.js"() {
+  "../kindlemark-site6-full/src/ext/siege.js"() {
     init_data();
     init_tables();
     init_data();
@@ -29919,7 +29927,7 @@ var init_siege = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/species/book.js
+// ../kindlemark-site6-full/src/ext/species/book.js
 function side4(ui, g3, st) {
   let h = harmony(g3, st), here = peoplesHere(g3, st);
   return `<span class="mute">${here.length} ${here.length === 1 ? "people" : "peoples"} here. ${h.friends ? `${h.friends} truly get on.` : "Three who truly get on lift everyone."}</span>`;
@@ -30028,7 +30036,7 @@ function change4() {
 }
 var PICK4, pick5, TABS6, pc, signed2, tone2, list, bName, gName, goods, act4, peoplesHere, gate, tastes, actions4;
 var init_book4 = __esm({
-  "../kindlemark-site5-full/src/ext/species/book.js"() {
+  "../kindlemark-site6-full/src/ext/species/book.js"() {
     init_species();
     init_data();
     init_tables();
@@ -30096,7 +30104,7 @@ var init_book4 = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/species.js
+// ../kindlemark-site6-full/src/ext/species.js
 function folkOf(g3, st, b) {
   let h = B9[b.type].house;
   if (!h || !b.n) return {};
@@ -30568,7 +30576,7 @@ function homeMood(g3, st, b) {
 }
 var FEST, QUESTS2, NAMES5, FOUNDERS, HALL_GIFT, B9, clamp11, CACHE4, isHome, stale, HC, UP, has3, FIT, total, plain, count2, share4, key, allowed, roomFor, hasQueen, wallNear, walledHomes, speedOf2, NOREALM, questNow, offerQuest, owed, dropQuest, voices, moodBy, autoFeast, setAuto, near2, LAWKEY, lawKey, MOODS, mood3, harmonyNow, S6, own, hall2, species_default;
 var init_species = __esm({
-  "../kindlemark-site5-full/src/ext/species.js"() {
+  "../kindlemark-site6-full/src/ext/species.js"() {
     init_data();
     init_tables();
     init_tables();
@@ -31534,7 +31542,7 @@ var init_species = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/trials.js
+// ../kindlemark-site6-full/src/ext/trials.js
 function dailySpec(r, l, date) {
   let row = DAILY[r], gold = row[3 + l] || 20;
   return {
@@ -31701,7 +31709,7 @@ function halve(g3) {
 }
 var N8, T8, B10, TECHS3, FOODS5, EMBERS, MEDAL, OTHERS, GATHER, TWISTS, nb2, TIER, AIMS, clay, TRIALS, DAILY, LANDS2, specOf, memory, hasStore, best, spec, elapsed, tierFor, progress2, share5, clock2, statusLine, twistsOf, has4, clearAt, onPatch, active, goal, within, content5, TINT, medalIcon, times2, aimText, trials_default;
 var init_trials = __esm({
-  "../kindlemark-site5-full/src/ext/trials.js"() {
+  "../kindlemark-site6-full/src/ext/trials.js"() {
     init_data();
     init_data();
     init_data();
@@ -32341,7 +32349,7 @@ ${blocked2 ? '<p class="bad" style="margin-top:10px">All three city slots are in
   }
 });
 
-// ../kindlemark-site5-full/src/sprites/life.js
+// ../kindlemark-site6-full/src/sprites/life.js
 function pine(v, s2) {
   let p = new Px(34, 52), cx = 17, r = SEAS.pine[s2], tall = 38 + v * 3;
   p.seed = v + 1;
@@ -32463,7 +32471,7 @@ function person(look, dir, a, load2) {
 }
 var SEAS, LOOKS2;
 var init_life = __esm({
-  "../kindlemark-site5-full/src/sprites/life.js"() {
+  "../kindlemark-site6-full/src/sprites/life.js"() {
     init_px();
     init_px();
     init_px();
@@ -32482,10 +32490,10 @@ var init_life = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/watch.view.js
+// ../kindlemark-site6-full/src/ext/watch.view.js
 var WT_DRESS, WT_OWN, WT_ARMS, wtMan, wtFaces, wtFace, WT_ROOF, wtHold, wtBar, wtFence, watch_view_default;
 var init_watch_view = __esm({
-  "../kindlemark-site5-full/src/ext/watch.view.js"() {
+  "../kindlemark-site6-full/src/ext/watch.view.js"() {
     init_px();
     init_px();
     init_watch();
@@ -32865,7 +32873,7 @@ var init_watch_view = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/watch.js
+// ../kindlemark-site6-full/src/ext/watch.js
 function wtHome(g_2) {
   let h = g_2.buildings.find((b) => b.type === "hearth");
   return h ? g_2.center(h) : [MAP / 2, MAP / 2];
@@ -33285,7 +33293,7 @@ function wtTrain(g_2, st, k) {
 }
 var wtDone, wtHon, wtRoom, wtHp, wtFit, wtPower, wtThreat, wtSize, wtShot, wtNear, wtMood, wtGuards, wtGift, WT_WALLS, WT_LV, WT_KIND, WT_FOE, WT_GUN, WT_HON, WT_FAC, names, g2, watch_default;
 var init_watch = __esm({
-  "../kindlemark-site5-full/src/ext/watch.js"() {
+  "../kindlemark-site6-full/src/ext/watch.js"() {
     init_data();
     init_data();
     init_data();
@@ -34188,7 +34196,7 @@ var init_watch = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/wild.js
+// ../kindlemark-site6-full/src/ext/wild.js
 function survey(g3) {
   let t2 = g3.terrain, quiet = new Uint8Array(N9 * N9).fill(1);
   let hush = (cx, cy, r) => {
@@ -34629,7 +34637,7 @@ function assignPal(g3, st, p, b) {
 }
 var N9, T9, B11, GOODS7, SPECIES2, IDS3, POLICIES, KINDS2, TRAITS3, NAMES6, PAL_MAX, LEGENDS, STEP_WAIT, HURT, CACHE5, lodge, mews, policy, slots2, asleep, info, bonusOf, canFeed, palBoost, palEat, activeLegend, needsMet, legendReady, have2, bump2, content6, low, wild_default, ui_esc;
 var init_wild = __esm({
-  "../kindlemark-site5-full/src/ext/wild.js"() {
+  "../kindlemark-site6-full/src/ext/wild.js"() {
     init_data();
     init_data();
     ({
@@ -35497,7 +35505,7 @@ var init_wild = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/works.js
+// ../kindlemark-site6-full/src/ext/works.js
 function lacking(g3, cost2) {
   let out = [];
   for (let k in cost2) {
@@ -35724,7 +35732,7 @@ function demo2(g3, st) {
 }
 var LIMIT, STAGE_SECS_NOTE, work2, P, WORKS, WORK_IDS, isWork, F, FESTIVALS, EXTRA, standing, isDone, finished, doneCount, powerOf2, dedicated, renown, renownImmig, renownContract, strength3, unlockedFest, lastsFor, foodStock, buildings2, techs, unfinished, raised, hasAny, st_2, goals, masonPrice, events, goodList, works_default;
 var init_works = __esm({
-  "../kindlemark-site5-full/src/ext/works.js"() {
+  "../kindlemark-site6-full/src/ext/works.js"() {
     init_data();
     init_data();
     init_data();
@@ -36384,10 +36392,10 @@ var init_works = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/ext/index.js
+// ../kindlemark-site6-full/src/ext/index.js
 var EXTS, MODKEYS, own2;
 var init_ext = __esm({
-  "../kindlemark-site5-full/src/ext/index.js"() {
+  "../kindlemark-site6-full/src/ext/index.js"() {
     init_data();
     init_data();
     init_data();
@@ -36454,10 +36462,10 @@ var init_ext = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/sim.js
+// ../kindlemark-site6-full/src/sim.js
 var N10, T10, TICK2, SEASON3, GOODS8, GOOD_IDS2, FOODS6, TOOLS2, BUILDINGS3, TECHS4, clamp12, tierOf2, HOME_TIER, TOOL_IDS, EXT_HAPPY, EXT_SPEED, CARD_GAP, INTRO, INTRO_GAP, OWN_BUFFS, EXT_WAIT, FOOD_EVERY, COMFORT_EVERY, WARM_EVERY, Game;
 var init_sim = __esm({
-  "../kindlemark-site5-full/src/sim.js"() {
+  "../kindlemark-site6-full/src/sim.js"() {
     init_war();
     init_data();
     init_data();
@@ -38754,7 +38762,7 @@ var init_sim = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/bot.js
+// ../kindlemark-site6-full/src/bot.js
 var bot_exports = {};
 __export(bot_exports, {
   makeBot: () => makeBot
@@ -38994,7 +39002,7 @@ function makeBot(g3, o2 = {}) {
 }
 var B15, N18, GOODS10, TECHS7, FOODS8;
 var init_bot = __esm({
-  "../kindlemark-site5-full/src/bot.js"() {
+  "../kindlemark-site6-full/src/bot.js"() {
     init_army();
     init_crowns();
     init_data();
@@ -39015,7 +39023,7 @@ var init_bot = __esm({
   }
 });
 
-// ../kindlemark-site5-full/src/main.js
+// ../kindlemark-site6-full/src/main.js
 init_war();
 init_war();
 init_data();
@@ -39029,13 +39037,13 @@ init_quarters();
 init_data();
 init_data();
 
-// ../kindlemark-site5-full/src/ui.js
+// ../kindlemark-site6-full/src/ui.js
 init_data();
 init_data();
 init_px();
 init_data();
 
-// ../kindlemark-site5-full/src/deeds.js
+// ../kindlemark-site6-full/src/deeds.js
 init_data();
 init_px();
 init_digs();
@@ -39092,7 +39100,7 @@ function dye(p, i) {
   }
 }
 
-// ../kindlemark-site5-full/src/ui.js
+// ../kindlemark-site6-full/src/ui.js
 init_data();
 init_data();
 init_data();
@@ -39110,7 +39118,7 @@ init_data();
 init_watch();
 init_px();
 
-// ../kindlemark-site5-full/src/store.js
+// ../kindlemark-site6-full/src/store.js
 var gz = async (t2) => {
   let b = new Uint8Array(await new Response(new Blob([t2]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
   let s2 = "";
@@ -39236,7 +39244,7 @@ var store = {
   }
 };
 
-// ../kindlemark-site5-full/src/ui.js
+// ../kindlemark-site6-full/src/ui.js
 var {
   BUILDINGS: B12,
   GOODS: G3,
@@ -40021,7 +40029,7 @@ ${this.app.touch ? `<h3>Controls</h3><div class="fx mute" style="margin-top:6px"
   }
 };
 
-// ../kindlemark-site5-full/src/view.js
+// ../kindlemark-site6-full/src/view.js
 init_data();
 init_px();
 init_data();
@@ -40034,10 +40042,10 @@ init_px();
 init_px();
 init_px();
 
-// ../kindlemark-site5-full/src/ext/index.view.js
+// ../kindlemark-site6-full/src/ext/index.view.js
 init_cook_view();
 
-// ../kindlemark-site5-full/src/ext/army.view.js
+// ../kindlemark-site6-full/src/ext/army.view.js
 init_px();
 init_tables();
 init_scene_art();
@@ -40319,7 +40327,7 @@ var army_view_default = {
   frame
 };
 
-// ../kindlemark-site5-full/src/ext/crowns.view.js
+// ../kindlemark-site6-full/src/ext/crowns.view.js
 init_px();
 init_px();
 init_px();
@@ -40574,7 +40582,7 @@ var crowns_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/deep.view.js
+// ../kindlemark-site6-full/src/ext/deep.view.js
 init_px();
 init_px();
 var gem = (p, x, y, s2 = 1) => {
@@ -40743,10 +40751,10 @@ var deep_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/index.view.js
+// ../kindlemark-site6-full/src/ext/index.view.js
 init_digs_view();
 
-// ../kindlemark-site5-full/src/ext/faith.view.js
+// ../kindlemark-site6-full/src/ext/faith.view.js
 init_data();
 init_faith();
 init_px();
@@ -41158,7 +41166,7 @@ var faith_view_default = {
   frame: frame2
 };
 
-// ../kindlemark-site5-full/src/ext/leisure.view.js
+// ../kindlemark-site6-full/src/ext/leisure.view.js
 init_px();
 init_leisure();
 init_px();
@@ -42010,7 +42018,7 @@ var leisure_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/magic.view.js
+// ../kindlemark-site6-full/src/ext/magic.view.js
 init_px();
 init_data();
 init_px();
@@ -42541,7 +42549,7 @@ var magic_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/quests.view.js
+// ../kindlemark-site6-full/src/ext/quests.view.js
 init_quests();
 init_px();
 init_px();
@@ -43327,10 +43335,10 @@ var quests_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/index.view.js
+// ../kindlemark-site6-full/src/ext/index.view.js
 init_folk_view();
 
-// ../kindlemark-site5-full/src/ext/neighbours.view.js
+// ../kindlemark-site6-full/src/ext/neighbours.view.js
 init_data();
 init_px();
 init_neighbours();
@@ -43926,7 +43934,7 @@ var neighbours_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/quarters.view.js
+// ../kindlemark-site6-full/src/ext/quarters.view.js
 init_quarters();
 init_px();
 init_quarters();
@@ -43954,7 +43962,7 @@ var quarters_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/rails.view.js
+// ../kindlemark-site6-full/src/ext/rails.view.js
 init_data();
 init_px();
 init_data();
@@ -44603,10 +44611,10 @@ var rails_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/index.view.js
+// ../kindlemark-site6-full/src/ext/index.view.js
 init_skies_view();
 
-// ../kindlemark-site5-full/src/ext/street.view.js
+// ../kindlemark-site6-full/src/ext/street.view.js
 init_px();
 init_px();
 var stDuck = (p, x, y, flip2) => p.stamp(x, y - 6, [".gg....", "kgg....", "ogg..w.", ".wbbbww", ".bbbbb.", "..bbb.."], {
@@ -44843,7 +44851,7 @@ var street_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/realm.view.js
+// ../kindlemark-site6-full/src/ext/realm.view.js
 init_px();
 init_px();
 var rm_hall = {
@@ -44940,7 +44948,7 @@ var realm_view_default = {
   goods: {}
 };
 
-// ../kindlemark-site5-full/src/ext/siege.view.js
+// ../kindlemark-site6-full/src/ext/siege.view.js
 init_px();
 init_tables();
 init_px();
@@ -45884,7 +45892,7 @@ var siege_view_default = {
   over: over2
 };
 
-// ../kindlemark-site5-full/src/sprites/species/bodies.js
+// ../kindlemark-site6-full/src/sprites/species/bodies.js
 init_px();
 init_px();
 init_px();
@@ -46409,15 +46417,15 @@ var LIFT = {
   skywing: 14
 };
 
-// ../kindlemark-site5-full/src/ext/species.view.js
+// ../kindlemark-site6-full/src/ext/species.view.js
 init_px();
 
-// ../kindlemark-site5-full/src/sprites/species/halls.js
+// ../kindlemark-site6-full/src/sprites/species/halls.js
 init_px();
 init_px();
 init_px();
 
-// ../kindlemark-site5-full/src/sprites/species/homes.js
+// ../kindlemark-site6-full/src/sprites/species/homes.js
 init_px();
 init_px();
 init_px();
@@ -46801,7 +46809,7 @@ var homes_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/sprites/species/halls.js
+// ../kindlemark-site6-full/src/sprites/species/halls.js
 init_px();
 function festoon(p, x_2, x_3, y, sag, f, cols) {
   let k = 0;
@@ -47393,14 +47401,14 @@ var halls_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/sprites/species/banners.js
+// ../kindlemark-site6-full/src/sprites/species/banners.js
 init_px();
 init_tables();
 init_tables();
 init_px();
 init_px();
 
-// ../kindlemark-site5-full/src/ext/species.view.js
+// ../kindlemark-site6-full/src/ext/species.view.js
 var bodies = {};
 for (let k in BODIES) {
   bodies[k] = (...a) => BODIES[k](...a);
@@ -47468,7 +47476,7 @@ var species_view_default = {
   setup
 };
 
-// ../kindlemark-site5-full/src/ext/trials.view.js
+// ../kindlemark-site6-full/src/ext/trials.view.js
 init_px();
 init_px();
 init_trials();
@@ -47681,10 +47689,10 @@ var trials_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/index.view.js
+// ../kindlemark-site6-full/src/ext/index.view.js
 init_watch_view();
 
-// ../kindlemark-site5-full/src/ext/wild.view.js
+// ../kindlemark-site6-full/src/ext/wild.view.js
 init_px();
 init_wild();
 init_px();
@@ -48270,7 +48278,7 @@ var wild_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/works.view.js
+// ../kindlemark-site6-full/src/ext/works.view.js
 init_px();
 init_px();
 init_works();
@@ -48966,7 +48974,7 @@ var works_view_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/ext/index.view.js
+// ../kindlemark-site6-full/src/ext/index.view.js
 var VIEWS = {
   rails: rails_view_default,
   deep: deep_view_default,
@@ -48992,13 +49000,13 @@ var VIEWS = {
   trials: trials_view_default
 };
 
-// ../kindlemark-site5-full/src/view.js
+// ../kindlemark-site6-full/src/view.js
 init_px();
 init_life();
 init_life();
 init_goods();
 
-// ../kindlemark-site5-full/src/sprites/homes.js
+// ../kindlemark-site6-full/src/sprites/homes.js
 init_px();
 init_px();
 function lit2(p, x, y, w, h, on3, c) {
@@ -49790,7 +49798,7 @@ var homes_default2 = {
   ...more
 };
 
-// ../kindlemark-site5-full/src/sprites/make.js
+// ../kindlemark-site6-full/src/sprites/make.js
 init_px();
 init_px();
 init_px();
@@ -50894,10 +50902,10 @@ var make_default = {
   })
 };
 
-// ../kindlemark-site5-full/src/view.js
+// ../kindlemark-site6-full/src/view.js
 init_raw();
 
-// ../kindlemark-site5-full/src/sprites/town.js
+// ../kindlemark-site6-full/src/sprites/town.js
 init_px();
 init_px();
 init_px();
@@ -51998,7 +52006,7 @@ var town_default = {
   }
 };
 
-// ../kindlemark-site5-full/src/critters.js
+// ../kindlemark-site6-full/src/critters.js
 init_px();
 init_folk_view();
 var crCat = (i, k) => fkPic(`cat${i % 5}${k}`, 20, 15, (p) => {
@@ -52123,7 +52131,7 @@ var critters = {
   }
 };
 
-// ../kindlemark-site5-full/src/view.js
+// ../kindlemark-site6-full/src/view.js
 init_px();
 init_px();
 init_life();
@@ -53431,10 +53439,10 @@ function renderIcons(types, goods2) {
 }
 share.goodSprite = goodSprite;
 
-// ../kindlemark-site5-full/src/main.js
+// ../kindlemark-site6-full/src/main.js
 init_audio();
 
-// ../kindlemark-site5-full/src/cityidle.js
+// ../kindlemark-site6-full/src/cityidle.js
 init_data();
 init_data();
 init_sim();
@@ -53994,12 +54002,12 @@ function convert(save, o2 = {}) {
   };
 }
 
-// ../kindlemark-site5-full/src/main.js
+// ../kindlemark-site6-full/src/main.js
 init_audio();
 init_audio();
 init_quarters();
 
-// ../kindlemark-site5-full/src/touch.js
+// ../kindlemark-site6-full/src/touch.js
 init_data();
 init_data();
 function touch(app2, IDLE2) {
@@ -54265,7 +54273,7 @@ function touch(app2, IDLE2) {
   });
 }
 
-// ../kindlemark-site5-full/src/main.js
+// ../kindlemark-site6-full/src/main.js
 var {
   MAP: N19,
   T: T12,
