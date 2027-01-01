@@ -72,3 +72,42 @@ New files: `src/ext/cook.js`, `src/ext/cook.view.js` (cookhouse, twenty recipes 
 - `src/audio.js`: `ambience()` (rain, wind, fire, birds, crickets) with its own volume
 - `src/main.js`: `keepOld()`, `olds()`: three earlier copies of each slot
 - `src/sim.js`: nothing can be placed without a position; saves the old version wrote that way are repaired on load. In the old version, tapping "Place here" before dragging saved the hearth with no position.
+
+## 12. The first hour
+
+- `src/main.js` `offer()`: the hearth is offered on open ground with water, trees and soil close by, and the camera goes there. Later buildings are offered near the hearth while it is on screen
+- `src/sim.js`, `src/ui.js`: one expansion goal at a time in the first age, and Wild, Works and Trials stay out of the side menu until the second
+- Notices about a building can be tapped to go to it
+
+## 13. Blueprints
+
+`src/main.js` `prints()`, `savePrint()`, `fits()`, `stamp()`; `src/ui.js` `m_prints()`; `src/view.js` draws the ghost block. Saved with the Area tool, kept in `localStorage` under `km-prints`.
+
+## 14. Districts
+
+New files: `src/ext/quarters.js`, `src/ext/quarters.view.js` (workplaces of a kind that stand together get a name, a bonus and a charter). Also a Districts map view in `src/main.js` `setView()` and `src/ui.js` `m_views()`.
+
+## 15. Comfort, and what a building does
+
+- `src/ui.js` `about()`: what a building does, what it uses and makes, its workers and its cost. Shown while placing it and when a standing one is selected
+- `src/main.js`: Text size and Save battery in the menu
+- `src/touch.js`: press and hold a building to move it, two-finger tap takes back a path, double tap open ground to zoom in
+
+## 16. The Watch: soldiers, walls, factions
+
+New files: `src/ext/watch.js`, `src/ext/watch.view.js`. Seven factions with strongholds on the map (three of people, plus goblins, wolfkin, lizardfolk and trolls), raids, marches, gifts, terms, allied soldiers, honours. New building tab "Defence" in `src/data.js` `BCATS`. `src/sim.js` `stepCost()` knows about walls (`wtFoe`), and buildings save `wh` (wall damage). Raids start only after a muster yard is built, and never while away.
+
+This was made without seeing the war and species work on the PC. Compare the two before merging them.
+
+## 17. Jobs and people
+
+`src/ui.js` `jobsNow()`, `jobsSlate()`, `m_jobs()`: people against jobs, always in the left panel. Opens a page with every trade, how many work there, and its priority.
+
+## 18. Version 4.0: everything joined
+
+Sections 1 to 17 are now in the source on the PC, together with the Realm (world map, armies, sieges, species, crowns), Old Magic, Small Gods, Delvers and the Tavern.
+`game.js` here is built from that source. If you edit it here again, describe the change below, as before, so it can be brought back.
+
+- A city has either the Watch or the Realm, never both (`src/ext/war.js`). Cities with `wt_` buildings keep the Watch; others get the Realm, set to Quiet.
+- Fixed from the bundle: the O key for map views, naming a blueprint, City Idle import with an expansion off.
+- Storm and snow particles are fewer again, on purpose. No purple anywhere, on purpose.
